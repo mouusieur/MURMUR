@@ -2,10 +2,10 @@
 node_modules/
 
 # Build output
-dist/
+/dist/
 
 # Local runtime state & databases
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal
@@ -13,7 +13,7 @@ data/
 *.sqlite3
 
 # Downloaded or merged model weights (NEVER commit weights!)
-models/
+/models/
 *.gguf
 *.safetensors
 *.bin
@@ -26,9 +26,9 @@ models/
 .env.*.local
 
 # Logs & temporary files
-logs/
+/logs/
 *.log
 .DS_Store
-screenshots/
-test-results/
-playwright-report/
+/screenshots/
+/test-results/
+/playwright-report/
