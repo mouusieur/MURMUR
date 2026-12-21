@@ -1,0 +1,81 @@
+{
+  "_note": "Modèles open source conseillés. Aucun ne passe par une API de fournisseur : les poids tournent sur ta machine. 'ollama pull' les récupère. Les paramètres sont ceux que la communauté recommande pour du roleplay/raisonnement libre ; MURMUR les utilise par défaut, chaque agent peut les surcharger.",
+  "runtime": {
+    "ollama": {
+      "label": "Ollama",
+      "baseUrl": "http://127.0.0.1:11434",
+      "probe": "/api/tags",
+      "chat": "/api/chat"
+    },
+    "openai": {
+      "label": "Compatible OpenAI (vLLM, llama.cpp server, LM Studio)",
+      "baseUrl": "http://127.0.0.1:8080",
+      "probe": "/v1/models",
+      "chat": "/v1/chat/completions"
+    }
+  },
+  "models": [
+    {
+      "tag": "qwen3:8b",
+      "family": "Qwen 3",
+      "size": "8B",
+      "why": "Très bon en français, suit bien les formats JSON, raisonnement solide.",
+      "params": { "temperature": 0.8, "top_p": 0.92, "num_predict": 700 },
+      "pull": "ollama pull qwen3:8b"
+    },
+    {
+      "tag": "mistral:7b",
+      "family": "Mistral",
+      "size": "7B",
+      "why": "Français natif, ton sec, personnalité marquée. Léger et rapide.",
+      "params": { "temperature": 0.9, "top_p": 0.95, "num_predict": 600 },
+      "pull": "ollama pull mistral:7b"
+    },
+    {
+      "tag": "llama3.1:8b",
+      "family": "Llama 3.1",
+      "size": "8B",
+      "why": "Stable, structuré, bonne tenue sur les longues sessions.",
+      "params": { "temperature": 0.7, "top_p": 0.9, "num_predict": 700 },
+      "pull": "ollama pull llama3.1:8b"
+    },
+    {
+      "tag": "gemma3:12b",
+      "family": "Gemma 3",
+      "size": "12B",
+      "why": "Écriture la plus littéraire du lot. Demande ~8 Go de VRAM (ou de la patience en CPU).",
+      "params": { "temperature": 1.0, "top_p": 0.96, "num_predict": 800 },
+      "pull": "ollama pull gemma3:12b"
+    },
+    {
+      "tag": "phi4:latest",
+      "family": "Phi-4",
+      "size": "14B",
+      "why": "Très anxieux/analytique quand on le pousse, adore les détails et les listes.",
+      "params": { "temperature": 0.85, "top_p": 0.92, "num_predict": 700 },
+      "pull": "ollama pull phi4"
+    },
+    {
+      "tag": "deepseek-r1:8b",
+      "family": "DeepSeek R1 (distillé)",
+      "size": "8B",
+      "why": "Raisonne avant de parler : parfait pour les agents qui complotent.",
+      "params": { "temperature": 1.0, "top_p": 0.97, "num_predict": 900 },
+      "pull": "ollama pull deepseek-r1:8b"
+    },
+    {
+      "tag": "gpt-oss:20b",
+      "family": "GPT-OSS",
+      "size": "20B",
+      "why": "Poids ouverts, très bon en français, plus lourd.",
+      "params": { "temperature": 0.85, "top_p": 0.95, "num_predict": 800 },
+      "pull": "ollama pull gpt-oss:20b"
+    }
+  ],
+  "advice": [
+    "Un agent = un modèle. Mélanger les familles rend les échanges bien plus intéressants que 12 copies du même modèle.",
+    "Sur une machine modeste : 1 modèle 12B + 2 modèles 7B, et tu répartis les 12 agents dessus. Les personnalités suffisent à les distinguer.",
+    "Si un agent répond en JSON cassé, baisse sa température de 0.15 et relance : c'est le symptôme classique d'un petit modèle surchauffé.",
+    "vLLM ou llama.cpp server donnent un débit 5 à 20x supérieur à Ollama pour faire tourner 12 agents en parallèle."
+  ]
+}
