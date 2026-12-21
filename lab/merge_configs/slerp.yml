@@ -1,0 +1,18 @@
+# Exemple de configuration mergekit : fusion SLERP (2 modèles de même architecture)
+# Statut : gabarit non exécuté dans le sandbox (RAM 3.8 Go, pas de GPU).
+slices:
+  - sources:
+      - model: ./models/model-a-local
+        layer_range: [0, 32]
+      - model: ./models/model-b-local
+        layer_range: [0, 32]
+merge_method: slerp
+base_model: ./models/model-a-local
+parameters:
+  t:
+    - filter: self_attn
+      value: [0, 0.5, 0.3, 0.7, 1]
+    - filter: mlp
+      value: [1, 0.5, 0.7, 0.3, 0]
+    - value: 0.5
+dtype: bfloat16

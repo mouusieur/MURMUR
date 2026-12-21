@@ -1,0 +1,12 @@
+# Exemple de configuration mergekit : fusion LINÉAIRE
+# Remplacez les chemins locaux par deux modèles open-weight de même architecture.
+# Statut : gabarit non exécuté dans le sandbox (RAM 3.8 Go, pas de GPU).
+models:
+  - model: ./models/model-a-local
+    parameters:
+      weight: 0.5
+  - model: ./models/model-b-local
+    parameters:
+      weight: 0.5
+merge_method: linear
+dtype: bfloat16
