@@ -55,9 +55,10 @@ function extractJsonSubstring(text: string): string | null {
 
 function repair(s: string): string {
   let t = s;
-  // strip line + block comments
+  // strip block, line (//) and Python (#) comments
   t = t.replace(/\/\*[\s\S]*?\*\//g, '');
   t = t.replace(/(^|[^:])\/\/.*$/gm, '$1');
+  t = t.replace(/^\s*#.*$/gm, '');
   // Python literals
   t = t.replace(/\bTrue\b/g, 'true').replace(/\bFalse\b/g, 'false').replace(/\bNone\b/g, 'null');
   // trailing commas

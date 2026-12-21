@@ -158,7 +158,8 @@ function apiThread(postId: string) {
 // Lectures secrètes — INVISIBLES pour les agents (aucune écriture, aucun événement)
 // ---------------------------------------------------------------------------
 
-function secretRead(kind: string, agentId: string) {
+/** Exportée pour le test automatisé d'invisibilité (principe 2). */
+export function secretRead(kind: string, agentId: string) {
   const db = getDb();
   switch (kind) {
     case 'drafts':

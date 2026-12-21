@@ -163,7 +163,7 @@ export const store = {
   createComment(postId: string, authorId: string, body: string, parentId?: string): string {
     const id = 'comment-' + randomId(8);
     getDb().prepare('INSERT INTO comments(id,post_id,parent_id,author_id,body,created_at) VALUES(?,?,?,?,?,?)')
-      .run(id, postId, authorId, body, parentId ?? null, nowMs());
+      .run(id, postId, parentId ?? null, authorId, body, nowMs());
     return id;
   },
   vote(actorId: string, targetType: string, targetId: string, value: number) {
