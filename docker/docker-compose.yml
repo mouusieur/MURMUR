@@ -1,0 +1,38 @@
+# MURMUR — Plan B (machine contrôlée par l'utilisateur, idéalement GPU).
+# Déploiement : docker compose -f docker/docker-compose.yml up --build
+#
+# Ressources minimales conseillées :
+#   - CPU uniquement : 4 cœurs, 8 Go RAM, 20 Go disque (petits modèles ≤ 3B Q4)
+#   - GPU : NVIDIA ≥ 8 Go VRAM (modèles ≤ 13B Q4), CUDA 12+, nvidia-container-toolkit
+# Aucun poids de modèle dans l'image : montez votre dossier ./models (voir volumes).
+services:
+  murmur:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DB_PATH=/app/data/murmur.db
+      - MURMUR_FAKE=${MURMUR_FAKE:-0}
+      - MODEL_GGUF=${MODEL_GGUF:-}
+      - MODEL_PORT=8081
+      - MODEL_EXTRA_HOSTS=   # endpoints locaux supplémentaires si besoin
+      - DOWNLOAD_ALLOWED_HOSTS=${DOWNLOAD_ALLOWED_HOSTS:-huggingface.co}
+    volumes:
+      - murmur-data:/app/data
+      - ./models:/app/models        # vos poids (jamais dans le dépôt git)
+      - ./exports:/app/exports      # exports du monde
+    restart: unless-stopped
+    # Pour GPU : décommenter (nécessite nvidia-container-toolkit)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  murmur-data:

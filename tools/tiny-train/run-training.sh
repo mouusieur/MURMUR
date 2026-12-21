@@ -10,13 +10,15 @@ PY="${PYTHON:-python3}"
 
 cp -f llama2c-src/configurator.py configurator.py
 export PYTHONPATH="$PWD/llama2c-src"
+# Matrices minuscules : un seul thread bat souvent OpenMP sur 2 cœurs.
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
-exec "$PY" llama2c-src/train.py \
+exec "$PY" -u llama2c-src/train.py \
   --out_dir="out-mini" \
   --device=cpu --dtype=float32 --compile=False \
   --vocab_source=custom --vocab_size=512 \
   --dim=64 --n_layers=5 --n_heads=8 --n_kv_heads=4 --multiple_of=4 \
-  --batch_size=16 --max_seq_len=256 --gradient_accumulation_steps=2 \
+  --batch_size=32 --max_seq_len=128 --gradient_accumulation_steps=1 \
   --learning_rate=1e-3 --dropout=0.05 --weight_decay=0.01 --beta2=0.99 \
-  --max_iters="${MAX_ITERS:-4000}" --warmup_iters=100 \
-  --eval_interval=400 --eval_iters=16 --log_interval=20
+  --max_iters="${MAX_ITERS:-1200}" --warmup_iters=60 \
+  --eval_interval=200 --eval_iters=8 --log_interval=10
