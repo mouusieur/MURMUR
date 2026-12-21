@@ -28,8 +28,9 @@ export function bootstrapWorld(): BootstrapResult {
     return { created: false, note: 'monde existant', agentIds: existing.map((a) => a.id) };
   }
 
-  // 1. Registre de modèles : au minimum le modèle factice pour la démo/tests.
-  if (!store.listModels().length) {
+  // 1. Registre de modèles : le modèle factice existe toujours (démo/tests +
+  // référence pour les identités humaines, qui n'appellent jamais de modèle).
+  if (!store.getModel('model-fake')) {
     store.createModel({
       id: 'model-fake',
       name: 'fake-deterministic',

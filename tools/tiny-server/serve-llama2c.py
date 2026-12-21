@@ -58,12 +58,14 @@ class Model:
         self.kv_dim = self.head_size * self.n_kv_heads
         self.kv_mul = self.n_heads // self.n_kv_heads
 
-        def take(rows, cols=None):
+        def take(*shape):
             nonlocal off
-            n = rows * (cols if cols else 1)
+            n = 1
+            for d in shape:
+                n *= d
             a = np.frombuffer(raw, dtype=np.float32, count=n, offset=off).copy()
             off += n * 4
-            return a.reshape(rows, cols) if cols else a
+            return a.reshape(*shape)
 
         if self.version == 0:
             # ordre du legacy_export (export.py) : embeddings, normes, attn, ffn, tables rope
@@ -266,7 +268,9 @@ class Handler(BaseHTTPRequestHandler):
             text = "\n".join(parts)
         else:
             text = str(req.get("prompt", ""))
-        return text, self.tokenizer.encode(text, bos=True, eos=False)
+        # équivalent de Tokenizer.encode(bos=True, eos=False) de llama2.c
+        ids = [self.tokenizer.bos_id()] + list(self.tokenizer.encode(text))
+        return text, ids
 
     def _run(self, req, is_chat):
         m = self.model
