@@ -4,8 +4,8 @@ Date d'inspection : 2026-12-21
 
 ## Matériel réellement détecté dans ce sandbox
 - **CPU** : Intel(R) Xeon(R) Processor @ 2.60GHz — 2 threads logiques (1 cœur physique)
-- **RAM** : 3.8 Go total / ~3.6 Go disponible (swap : 0 Go)
-- **Disque** : ~20 Go libre sur `/`
+- **RAM** : 3.85 Go total / 3.49 Go disponible (swap : 0.00 Go)
+- **Disque** : 18.81 Go libre / 20.34 Go total sur `/home/user/MURMUR`
 - **GPU** : aucun GPU détecté
 - **Outils d'inférence présents** : `llama-server` absent, `ollama` absent, `vllm` absent, `mergekit-yaml` absent
 

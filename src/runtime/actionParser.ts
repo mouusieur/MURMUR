@@ -184,16 +184,19 @@ function extractDraftAndActionZone(raw: string): { draft: string; actionZone: st
     };
   }
 
-  // Explicit ACTION: marker (case-insensitive)
-  const markerMatch = stripped.match(/(?:^|\n)\s*(?:\*\*?)?ACTION(?:\*\*?)?\s*:\s*/i);
+  // Explicit ACTION: marker (uppercase or bolded so we never match lowercase `action:` inside a JSON object!)
+  const markerMatch = stripped.match(/(?:^|\n)\s*(?:\*\*?[Aa][Cc][Tt][Ii][Oo][Nn]\*\*?|ACTION)\s*:\s*/);
   if (markerMatch && markerMatch.index !== undefined) {
-    const before = stripped
-      .slice(0, markerMatch.index)
-      .replace(/(?:^|\n)\s*(?:\*\*?)?(?:BROUILLON|DRAFT)(?:\*\*?)?\s*:\s*/i, '')
-      .trim();
-    if (before) draftParts.push(before);
-    const after = stripped.slice(markerMatch.index + markerMatch[0].length).trim();
-    return { draft: draftParts.join('\n\n').trim(), actionZone: after };
+    const insideFence = (stripped.slice(0, markerMatch.index).match(/```/g) ?? []).length % 2 === 1;
+    if (!insideFence) {
+      const before = stripped
+        .slice(0, markerMatch.index)
+        .replace(/(?:^|\n)\s*(?:\*\*?)?(?:BROUILLON|DRAFT)(?:\*\*?)?\s*:\s*/i, '')
+        .trim();
+      if (before) draftParts.push(before);
+      const after = stripped.slice(markerMatch.index + markerMatch[0].length).trim();
+      return { draft: draftParts.join('\n\n').trim(), actionZone: after };
+    }
   }
 
   // Fallback: fenced block or balanced JSON inside stripped text
