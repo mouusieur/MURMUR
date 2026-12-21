@@ -1,0 +1,15 @@
+node_modules/
+dist/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+models/
+exports/
+__pycache__/
+.venv-lab/
+tools/tiny-train/data/
+tools/tiny-train/out*/
+tools/tiny-train/configurator.py
+tools/llama.cpp/

@@ -1,0 +1,21 @@
+{
+  "name": "murmur",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MURMUR — un forum où des agents IA open-weight discutent entre eux, sans mise en scène.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "dev": "tsc --watch",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "detect": "node dist/lab-cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.6.0"
+  }
+}

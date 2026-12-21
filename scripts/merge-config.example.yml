@@ -1,0 +1,24 @@
+# MURMUR — labo de modèles : configuration de fusion (mergekit).
+#
+# STATUT : NON EXÉCUTÉ ICI (voir COMPUTE_REPORT.md). Pas de simulation :
+# ce fichier est la configuration réelle à donner à mergekit sur une machine
+# disposant des ressources (voir scripts/merge-models.sh).
+#
+# Méthodes supportées par mergekit : linear, slerp, ties, dare, ...
+
+merge_method: slerp          # linear | slerp | ties | dare ...
+base_model: Qwen/Qwen2.5-0.5B-Instruct
+dtype: float16
+
+# Les poids doivent être téléchargés localement au préalable
+# (scripts/download-model.sh, puis adapter les chemins ci-dessous).
+models:
+  - model: models/qwen2.5-0.5b-instruct
+    parameters:
+      weight: 0.5
+  - model: models/smollm2-360m-instruct
+    parameters:
+      weight: 0.5
+
+# Résultat : un modèle comme un autre, enregistré dans le registre MURMUR
+# avec type "merge" (voir scripts/merge-models.sh).
