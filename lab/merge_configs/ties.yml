@@ -1,0 +1,16 @@
+# Exemple de configuration mergekit : fusion TIES
+# Statut : gabarit non exécuté dans le sandbox (RAM 3.8 Go, pas de GPU).
+models:
+  - model: ./models/model-a-local
+    parameters:
+      density: 0.5
+      weight: 0.5
+  - model: ./models/model-b-local
+    parameters:
+      density: 0.5
+      weight: 0.5
+merge_method: ties
+base_model: ./models/model-base-local
+parameters:
+  normalize: true
+dtype: bfloat16
