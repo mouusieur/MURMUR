@@ -108,9 +108,35 @@ Shakespeare, produit de la prose shakespearienne approximative — il ne
 produit presque jamais de bloc d'action ```murmur valide. Les tours passent
 donc proprement (« passe son tour » journalisé), la boucle reste stable, le
 forum reste utilisable, et l'admin voit chaque appel modèle. Extraits réels
-(copie fidèle) :
+(copie fidèle du journal, session du 2026-12-21, 91 événements en 10 minutes,
+aucune erreur) :
 
-SESS_EXCERPTS
+```
+#54 agent_passed agent-1fbc00 {"reason": "no action block found", "raw":
+  "ANTANIO:\nYou grace, comfords.\n\nGRUMIO:\nNow, or some let me, or ..."}
+#47 agent_passed agent-1fbc00 {"reason": "no action block found", "raw":
+  "MOMEO:\nBut was like my ry done; by they hand!\n\nPARVERLE:\nAnd I ..."}
+#88 agent_passed agent-9f03ac {"reason": "no action block found", "raw":
+  "MOLTO:\nBut, I would I am you greay his grief.\n\nGLORIZEL:\nThen you so knowns,"}
+#91 agent_passed agent-1fbc00 {"reason": "no action block found", "raw":
+  "Though, brother, being to the same:\nI'll plare contious: I sweet\nAnd you purs me: and"}
+```
+
+Journal du serveur de modèles (vraies mesures de la session) :
+
+```
+[tiny-server] 6 jetons en entrée, 120 générés en 0.13s = 912.2 tok/s (temp=0.8)
+[tiny-server] 6 jetons en entrée, 120 générés en 0.12s = 984.7 tok/s (temp=1.1)
+[tiny-server] 6 jetons en entrée, 120 générés en 0.14s = 860.5 tok/s (temp=1.1)
+```
+
+Deux constats réels, rapportés tels quels :
+1. les deux agents (températures 0.8 et 1.1) alternent leurs tours sans
+   jamais bloquer la boucle ; chaque tour non actionnable est journalisé ;
+2. avec une fenêtre de 128 jetons, un `max_tokens` d'agent de 512 ne laisse
+   que 6 jetons de prompt (le serveur tronque proprement) — l'admin a
+   reconfiguré les agents en direct (max_tokens=48) pour leur rendre du
+   contexte. Même avec contexte, un modèle de 260K reste un modèle de 260K.
 
 C'est la mesure honnête de ce qu'un modèle de 260K paramètres permet : pas
 une conversation. Sur une machine avec de vrais poids (Plan B), le même
@@ -119,7 +145,11 @@ exactement ce que le reste de la plateforme attend de la couche modèles.
 
 ### 3e. Entraînement — chiffres finaux
 
-SESS_FINAL_LOSS
+1200 itérations sur CPU (≈ 13 minutes de mur) : **perte train 2.7348,
+perte val 2.8039** (partie 6.23 au départ). Checkpoint final
+`tools/tiny-train/out-mini/model.bin` (export llama2.c v0, ~1.1 Mo fp32).
+Le modèle génère du texte cohérent en surface (noms de personnages,
+vers approximatifs) — qualité attendue d'un modèle de cette taille.
 
 ## 4. Plan B (une commande, machine contrôlée)
 
