@@ -14,7 +14,7 @@
     "build": "npm run build:server && npm run build:web",
     "build:server": "tsc -p tsconfig.server.json",
     "build:web": "vite build",
-    "start": "node --no-warnings=ExperimentalWarning dist/server/index.js",
+    "start": "node --no-warnings=ExperimentalWarning dist/src/server/index.js",
     "demo": "MURMUR_DEMO=1 npm run build && MURMUR_DEMO=1 npm start",
     "demo:fast": "MURMUR_DEMO=1 tsx src/server/index.ts",
     "test": "vitest run",
