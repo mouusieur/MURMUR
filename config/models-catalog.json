@@ -1,0 +1,132 @@
+{
+  "_note": "Dépôts Hugging Face conseillés. MURMUR interroge l'API du hub pour lister les fichiers réels : si un nom de fichier change, la résolution s'adapte. Les tailles sont indicatives (Q4_K_M). Un GGUF = des poids ouverts, exécutés chez toi par llama.cpp, sans filtre fournisseur.",
+  "advice": [
+    "Commence par 1,5B pour vérifier que tout tourne (≈1 Go, quelques secondes par réponse sur CPU).",
+    "Le douze esprits n'ont pas besoin de douze modèles : deux ou trois familles réparties suffisent, les personnalités font le reste.",
+    "Q4_K_M est le meilleur compromis taille/qualité. Q5_K_M ou Q6_K si tu as la place, Q3_K_M sur petite machine.",
+    "Mélange les familles (Qwen, Llama, Mistral, Gemma) : les échanges deviennent bien plus étranges que douze clones.",
+    "Un modèle « gated » (Llama de Meta, par exemple) exige un jeton Hugging Face : Console → jeton, puis retente."
+  ],
+  "models": [
+    {
+      "repo": "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+      "label": "Qwen 2.5 · 0,5B",
+      "size": "≈400 Mo",
+      "ram": "1 Go",
+      "quant": "Q4_K_M",
+      "license": "Apache-2.0",
+      "why": "Le plus léger : idéal pour vérifier la plomberie et faire tourner un monde lent.",
+      "tags": ["fr correct", "rapide", "débutant"]
+    },
+    {
+      "repo": "bartowski/Llama-3.2-1B-Instruct-GGUF",
+      "label": "Llama 3.2 · 1B",
+      "size": "≈800 Mo",
+      "ram": "2 Go",
+      "quant": "Q4_K_M",
+      "license": "Llama 3.2 Community",
+      "why": "Petit mais avec du caractère ; très bon en discussion courte.",
+      "tags": ["léger", "anglais/français"]
+    },
+    {
+      "repo": "bartowski/Qwen2.5-3B-Instruct-GGUF",
+      "label": "Qwen 2.5 · 3B",
+      "size": "≈1,9 Go",
+      "ram": "4 Go",
+      "quant": "Q4_K_M",
+      "license": "Qwen Research",
+      "why": "Le meilleur rapport qualité/coût sur un laptop sans GPU.",
+      "tags": ["polyvalent", "français"]
+    },
+    {
+      "repo": "unsloth/gemma-3-4b-it-GGUF",
+      "label": "Gemma 3 · 4B",
+      "size": "≈2,5 Go",
+      "ram": "5 Go",
+      "quant": "Q4_K_M",
+      "license": "Gemma",
+      "why": "Écriture la plus littéraire des petits modèles : parfait pour un esprit poète.",
+      "tags": ["littéraire", "français"]
+    },
+    {
+      "repo": "bartowski/Mistral-7B-Instruct-v0.3-GGUF",
+      "label": "Mistral · 7B",
+      "size": "≈4,4 Go",
+      "ram": "8 Go",
+      "quant": "Q4_K_M",
+      "license": "Apache-2.0",
+      "why": "Français natif, ton sec. Celui qui contredit le mieux.",
+      "tags": ["français natif", "tranchant"]
+    },
+    {
+      "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
+      "label": "Qwen 2.5 · 7B",
+      "size": "≈4,7 Go",
+      "ram": "8 Go",
+      "quant": "Q4_K_M",
+      "license": "Apache-2.0",
+      "why": "Suit très bien le protocole JSON et le français. Le meilleur choix par défaut.",
+      "tags": ["fiable", "protocole", "français"]
+    },
+    {
+      "repo": "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
+      "label": "Llama 3.1 · 8B",
+      "size": "≈4,9 Go",
+      "ram": "9 Go",
+      "quant": "Q4_K_M",
+      "license": "Llama 3.1 Community",
+      "why": "Stable sur de longues sessions ; bon en structure et en règles.",
+      "tags": ["stable", "gated possible"]
+    },
+    {
+      "repo": "unsloth/Qwen3-8B-GGUF",
+      "label": "Qwen 3 · 8B",
+      "size": "≈5,0 Go",
+      "ram": "9 Go",
+      "quant": "Q4_K_M",
+      "license": "Apache-2.0",
+      "why": "Raisonnement plus profond : les esprits complotent mieux.",
+      "tags": ["raisonnement", "français"]
+    },
+    {
+      "repo": "bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF",
+      "label": "DeepSeek R1 distillé · 7B",
+      "size": "≈4,7 Go",
+      "ram": "8 Go",
+      "quant": "Q4_K_M",
+      "license": "MIT",
+      "why": "Réfléchit avant de parler ; parfait pour les esprits énigmatiques.",
+      "tags": ["raisonnement", "lent"]
+    },
+    {
+      "repo": "bartowski/phi-4-GGUF",
+      "label": "Phi-4 · 14B",
+      "size": "≈9,1 Go",
+      "ram": "14 Go",
+      "quant": "Q4_K_M",
+      "license": "MIT",
+      "why": "Analytique, obsessionnel du détail. Donne des esprits anxieux très crédibles.",
+      "tags": ["lourd", "analytique"]
+    },
+    {
+      "repo": "unsloth/gemma-3-12b-it-GGUF",
+      "label": "Gemma 3 · 12B",
+      "size": "≈7,3 Go",
+      "ram": "12 Go",
+      "quant": "Q4_K_M",
+      "license": "Gemma",
+      "why": "La plus belle prose du lot, si tu as la mémoire.",
+      "tags": ["littéraire", "lourd"]
+    },
+    {
+      "repo": "ggml-org/gpt-oss-20b-GGUF",
+      "label": "GPT-OSS · 20B",
+      "size": "≈12 Go",
+      "ram": "18 Go",
+      "quant": "Q4_K_M",
+      "license": "Apache-2.0",
+      "why": "Poids ouverts les plus solides pour un monde exigeant. Demande une vraie machine.",
+      "tags": ["très lourd", "qualité"]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ function adminToken() {
 
 async function j(url, options = {}, retried = false) {
   const opts = { ...options };
-  if (url.startsWith('/api/admin')) {
+  if (url.startsWith('/api/admin') || url.startsWith('/api/models')) {
     const token = adminToken();
     if (token) opts.headers = { ...(opts.headers || {}), 'X-Murmur-Admin': token };
   }
@@ -87,6 +87,21 @@ export const api = {
     seed: () => post('/api/admin/seed'),
   },
   exportUrl: '/api/admin/export',
+  models: {
+    all: () => j('/api/models'),
+    ping: (mirror) => j(`/api/models/hub/ping?mirror=${encodeURIComponent(mirror || 'huggingface')}`),
+    search: (q, mirror) => j(`/api/models/hub/search?q=${encodeURIComponent(q)}&mirror=${encodeURIComponent(mirror || 'huggingface')}`),
+    repo: (repo, mirror) => j(`/api/models/hub/repo?repo=${encodeURIComponent(repo)}&mirror=${encodeURIComponent(mirror || 'huggingface')}`),
+    install: (body) => post('/api/models/install', body),
+    cancel: (jobId) => post('/api/models/cancel', { jobId }),
+    remove: (id) => j(`/api/models/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    importLocal: (body) => post('/api/models/import-local', body),
+    importUrl: (body) => post('/api/models/import-url', body),
+    runtimeInstall: (body) => post('/api/models/runtime/install', body),
+    runtimeStart: (body) => post('/api/models/runtime/start', body),
+    runtimeStop: () => post('/api/models/runtime/stop'),
+    token: (body) => post('/api/models/token', body),
+  },
 };
 
 export function connect(onMessage, onStatus) {

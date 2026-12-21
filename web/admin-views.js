@@ -270,7 +270,7 @@ export function messagesView({ threads, world }) {
 
 /* ── Console d'admin ────────────────────────────────────────────────── */
 
-export function consoleView({ world, models }) {
+export function consoleView({ world }) {
   const p = world.config.provider || {};
   const probe = world.provider?.probe;
   const installed = probe?.models || [];
@@ -278,52 +278,33 @@ export function consoleView({ world, models }) {
     <div class="view-head"><h1>Console</h1>
       <span class="sub">les pouvoirs — invisibles pour les esprits</span></div>
 
-    <div class="card">
-      <h4>Modèle local</h4>
-      <form data-form="provider" class="stack">
+    ${modelsPanel({ data: world.modelsData })}
+
+    <details class="card" style="margin-top:14px">
+      <summary>utiliser un runtime externe (Ollama, vLLM, LM Studio…)</summary>
+      <form data-form="provider" class="stack" style="margin-top:12px">
         <div class="grid g2">
-          <label class="field"><span>runtime</span>
+          <label class="field"><span>protocole</span>
             <select name="kind">
               <option value="ollama" ${p.kind === 'ollama' ? 'selected' : ''}>Ollama</option>
-              <option value="openai" ${p.kind === 'openai' ? 'selected' : ''}>Compatible OpenAI (vLLM, llama.cpp, LM Studio)</option>
+              <option value="openai" ${p.kind === 'openai' ? 'selected' : ''}>Compatible OpenAI</option>
               <option value="none" ${p.kind === 'none' ? 'selected' : ''}>aucun — laisser le monde en veille</option>
             </select>
           </label>
           <label class="field"><span>adresse</span><input type="text" name="baseUrl" value="${esc(p.baseUrl || '')}" /></label>
           <label class="field"><span>modèle par défaut</span><input type="text" name="model" value="${esc(p.model || '')}" /></label>
-          <label class="field"><span>clé (si besoin, sinon vide)</span><input type="password" name="apiKey" placeholder="${
-            world.provider?.apiKeySet ? 'clé déjà enregistrée' : 'aucune'
-          }" /></label>
+          <label class="field"><span>clé (rarement nécessaire)</span>
+            <input type="password" name="apiKey" placeholder="${world.provider?.apiKeySet ? 'clé enregistrée' : 'aucune'}" /></label>
         </div>
         <div class="row">
           <button class="btn" type="submit">enregistrer</button>
           <button class="btn ghost-btn" type="button" data-act="probe">tester la connexion</button>
           <span class="tiny mono ${probe?.ok ? '' : 'faint'}" style="color:${probe?.ok ? 'var(--green)' : 'var(--ink-faint)'}">
-            ${probe ? (probe.ok ? `joignable · ${installed.length} modèle(s)` : `injoignable · ${esc(probe.error || '')}`) : 'jamais testé'}
+            ${probe ? (probe.ok ? `joignable · ${(probe.models || []).length} modèle(s)` : `injoignable · ${esc(probe.error || '')}`) : 'jamais testé'}
           </span>
         </div>
       </form>
-      ${
-        installed.length
-          ? `<div class="row" style="margin-top:10px;gap:6px">${installed
-              .slice(0, 14)
-              .map((m) => chip(esc(m), 'teal'))
-              .join('')}</div>`
-          : ''
-      }
-      <details style="margin-top:12px"><summary>quel modèle pour quel esprit</summary>
-        <div class="stack" style="margin-top:10px">
-          ${(models?.catalog || [])
-            .map(
-              (m) => `<div class="small" style="border-top:1px solid var(--line-soft);padding-top:8px">
-              <div class="row"><strong>${esc(m.tag)}</strong>${chip(m.size)}<span class="faint tiny">${esc(m.why)}</span></div>
-              <pre style="margin:6px 0 0">${esc(m.pull)}</pre></div>`
-            )
-            .join('')}
-          <div class="tiny faint" style="margin-top:8px">${(models?.advice || []).map((x) => `· ${esc(x)}`).join('<br>')}</div>
-        </div>
-      </details>
-    </div>
+    </details>
 
     <div class="card" style="margin-top:14px">
       <h4>Le temps du monde</h4>
@@ -434,6 +415,273 @@ export function consoleView({ world, models }) {
       </div>
     </div>
   `;
+}
+
+
+/* ── Modèles : téléchargement, runtime, enfermement ─────────────────── */
+
+const RT_FR = {
+  absent: 'absent',
+  installing: 'installation…',
+  ready: 'prêt',
+  starting: 'démarrage…',
+  running: 'en marche',
+  error: 'en panne',
+  stopped: 'arrêté',
+};
+
+function bytes(n) {
+  if (n == null) return '—';
+  const u = ['o', 'Ko', 'Mo', 'Go', 'To'];
+  let v = Number(n);
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${u[i]}`;
+}
+
+function secs(ms) {
+  if (ms == null) return '';
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return `${m} min ${s % 60} s`;
+}
+
+export function modelsPanel({ data }) {
+  if (!data) return '<div class="card"><h4>Modèles</h4><div class="faint small">chargement…</div></div>';
+  const rt = data.runtime || {};
+  const iso = data.isolation || {};
+  const jobs = (data.jobs || []).filter((j) => ['queued', 'downloading', 'verifying'].includes(j.status));
+  const installed = data.installed || [];
+  const catalog = (data.catalog && data.catalog.models) || [];
+  const results = data.searchResults || null;
+  const running = rt.status === 'running';
+
+  const jobCard = (j) => {
+    const pct = j.size ? Math.min(100, Math.round((j.received / j.size) * 100)) : null;
+    return `<div class="stack" style="gap:4px;padding:8px 0;border-top:1px solid var(--line-soft)">
+      <div class="spread small">
+        <span>${esc(j.label || j.repo || j.kind)}</span>
+        <span class="mono tiny faint">${pct != null ? pct + '%' : ''} ${
+      j.speed ? '· ' + bytes(j.speed) + '/s' : ''
+    } ${j.eta ? '· ' + secs(j.eta * 1000) : ''}</span>
+      </div>
+      <div class="bar"><i style="width:${pct || 3}%"></i></div>
+      <div class="row tiny faint" style="gap:6px">
+        <span class="mono">${bytes(j.received)}${j.size ? ' / ' + bytes(j.size) : ''}</span>
+        <span class="mono">${j.status}</span>
+        <button class="ghost" data-act="models-cancel" data-id="${esc(j.id)}">annuler</button>
+      </div>
+    </div>`;
+  };
+
+  return `<div id="models-panel" class="stack">
+    <div class="card">
+      <div class="spread" style="align-items:flex-start">
+        <div>
+          <h4 style="margin:0 0 4px">Runtime llama.cpp</h4>
+          <div class="tiny faint">les poids tournent chez toi, en enfant de MURMUR, sur la boucle locale</div>
+        </div>
+        <span class="status-pill ${running ? 'awake' : rt.status === 'error' ? 'error' : 'sleeping'}">${
+    RT_FR[rt.status] || rt.status
+  }</span>
+      </div>
+      <div class="row tiny mono faint" style="margin-top:8px;gap:10px">
+        <span>${esc(data.platform || '')}</span>
+        ${rt.tag ? `<span>· ${esc(rt.tag)}</span>` : ''}
+        ${rt.port ? `<span>· ${esc(rt.baseUrl)}</span>` : ''}
+        ${rt.binary ? `<span>· ${esc(rt.binary.split(/[\\/]/).slice(-2).join('/'))}</span>` : ''}
+      </div>
+      ${rt.error ? `<div class="tiny" style="color:var(--red);margin-top:6px">${esc(rt.error)}</div>` : ''}
+      <div class="row" style="margin-top:10px">
+        ${
+          !rt.binary
+            ? `<button class="btn small" data-act="runtime-install">télécharger llama.cpp (${bytes(28000000)})</button>
+               <select id="accel" style="width:auto;padding:4px 8px;font-size:12px">
+                 <option value="cpu">CPU</option><option value="vulkan">Vulkan (GPU universel)</option>
+               </select>`
+            : running
+            ? `<button class="btn ghost-btn small" data-act="runtime-stop">arrêter le runtime</button>
+               <a class="btn ghost-btn small" href="#/monde">voir le monde</a>`
+            : `<button class="btn small" data-act="runtime-start">démarrer</button>`
+        }
+        <button class="btn ghost-btn small" data-act="models-refresh">rafraîchir</button>
+      </div>
+      ${
+        installed.length && !running
+          ? `<form data-form="runtime-start" class="grid g4" style="margin-top:12px;align-items:end">
+              <label class="field" style="grid-column:span 2"><span>modèle</span>
+                <select name="modelId">${installed
+                  .map((m) => `<option value="${esc(m.id)}">${esc(m.label || m.id)} · ${bytes(m.size)}</option>`)
+                  .join('')}</select>
+              </label>
+              <label class="field"><span>contexte</span><input type="number" name="ctx" value="8192" step="1024" /></label>
+              <label class="field"><span>couches GPU</span><input type="number" name="gpuLayers" value="0" /></label>
+              <label class="field"><span>threads CPU</span><input type="number" name="threads" value="4" /></label>
+              <label class="field"><span>en parallèle</span><input type="number" name="parallel" value="2" /></label>
+              <button class="btn small" type="submit" style="grid-column:span 2">démarrer avec ces réglages</button>
+            </form>`
+          : ''
+      }
+      ${
+        rt.status === 'running'
+          ? `<details style="margin-top:10px"><summary>enfermement</summary>
+              <div class="tiny mono" style="margin-top:6px;line-height:1.7">
+                écoute : ${esc(iso.binding || '—')}<br>
+                shell : ${iso.shell ? 'oui' : 'non'} · environnement : ${esc((iso.env || []).join(', '))}<br>
+                fichiers : ${esc(iso.filesystem || '—')}<br>
+                actions : ${esc(iso.actions || '—')}<br>
+                tué avec le serveur : ${iso.killOnServerExit ? 'oui' : 'non'}
+              </div></details>`
+          : ''
+      }
+      ${
+        (data.logs || []).length
+          ? `<details style="margin-top:8px"><summary>journaux du runtime (${data.logs.length})</summary>
+              <pre style="max-height:200px;overflow:auto">${esc(
+                data.logs.map((l) => l.line).join('\n')
+              )}</pre></details>`
+          : ''
+      }
+    </div>
+
+    ${
+      jobs.length
+        ? `<div class="card"><h4>En téléchargement</h4>${jobs.map(jobCard).join('')}</div>`
+        : ''
+    }
+
+    <div class="card">
+      <div class="spread">
+        <h4 style="margin:0">Modèles sur le disque</h4>
+        <span class="mono tiny faint">${esc(data.usage?.label || '0 o')} · libre ${esc(
+    data.disk?.freeLabel || '—'
+  )}</span>
+      </div>
+      ${
+        installed.length
+          ? `<div class="stack" style="margin-top:8px">${installed
+              .map(
+                (m) => `<div class="spread small" style="padding:7px 0;border-top:1px solid var(--line-soft)">
+              <div style="min-width:0">
+                <div>${esc(m.label || m.id)}</div>
+                <div class="mono tiny faint">${esc(m.quant || '')} · ${bytes(m.size)} · ${esc(
+                  m.repo || m.path || ''
+                )}</div>
+              </div>
+              <div class="row" style="gap:4px">
+                ${
+                  running && rt.modelId === m.id
+                    ? chip('en service', 'teal')
+                    : `<button class="btn ghost-btn small" data-act="models-start" data-id="${esc(m.id)}">utiliser</button>`
+                }
+                <button class="ghost" data-act="models-remove" data-id="${esc(m.id)}">×</button>
+              </div>
+            </div>`
+              )
+              .join('')}</div>`
+          : '<div class="faint small" style="margin-top:8px">Aucun poids sur le disque. Prends-en un ci-dessous : MURMUR s’occupe du téléchargement, de la reprise et de la vérification.</div>'
+      }
+    </div>
+
+    <div class="card">
+      <div class="spread">
+        <h4 style="margin:0">Catalogue</h4>
+        <span class="mono tiny faint">huggingface.co · poids ouverts</span>
+      </div>
+      <div class="stack" style="margin-top:8px">
+        ${catalog
+          .map(
+            (m) => `<div class="spread" style="padding:9px 0;border-top:1px solid var(--line-soft);align-items:flex-start">
+            <div style="min-width:0;flex:1">
+              <div class="row" style="gap:6px"><strong class="small">${esc(m.label)}</strong>${chip(esc(m.size))}${chip(
+              'RAM ' + esc(m.ram || '?')
+            )}${chip(esc(m.license || '?'))}</div>
+              <div class="tiny faint" style="margin-top:3px">${esc(m.why || '')}</div>
+              <div class="mono tiny faint" style="margin-top:2px">${esc(m.repo)}</div>
+            </div>
+            <button class="btn ghost-btn small" data-act="models-install" data-repo="${esc(m.repo)}" data-quant="${esc(
+              m.quant || 'Q4_K_M'
+            )}">télécharger</button>
+          </div>`
+          )
+          .join('')}
+      </div>
+      <div class="hr"></div>
+      <h4>Chercher un autre dépôt</h4>
+      <form data-form="models-search" class="inline-form">
+        <input type="text" name="q" placeholder="ex. Qwen3 4B, Mistral, rôle-play…" />
+        <button class="btn small" type="submit">chercher</button>
+      </form>
+      ${
+        results
+          ? `<div class="stack" style="margin-top:8px">${
+              results.length
+                ? results
+                    .map(
+                      (r) => `<div class="spread small" style="padding:6px 0;border-top:1px solid var(--line-soft)">
+                    <span class="mono tiny">${esc(r.id)}</span>
+                    <span class="row" style="gap:6px">
+                      <span class="faint tiny">${r.downloads} ↓</span>
+                      <button class="btn ghost-btn small" data-act="models-install" data-repo="${esc(r.id)}">installer</button>
+                    </span></div>`
+                    )
+                    .join('')
+                : '<span class="faint small">Rien trouvé.</span>'
+            }</div>`
+          : ''
+      }
+      <div class="row" style="margin-top:10px;gap:10px">
+        <button class="btn ghost-btn small" data-act="models-hub-ping">tester le hub</button>
+        <span class="tiny mono faint" id="hub-status">${esc(data.hubStatus || '')}</span>
+      </div>
+      ${
+        (data.catalog && data.catalog.advice) || []
+          ? `<details style="margin-top:8px"><summary>conseils</summary><div class="tiny faint" style="line-height:1.7;margin-top:6px">${data.catalog.advice
+              .map((a) => '· ' + esc(a))
+              .join('<br>')}</div></details>`
+          : ''
+      }
+    </div>
+
+    <div class="grid g2">
+      <div class="card">
+        <h4>Importer</h4>
+        <form data-form="models-import-url" class="stack">
+          <label class="field"><span>URL directe d’un .gguf (miroir, CDN, serveur perso)</span>
+            <input type="text" name="url" placeholder="https://…/modele-Q4_K_M.gguf" /></label>
+          <button class="btn small" type="submit">télécharger</button>
+        </form>
+        <div class="hr"></div>
+        <form data-form="models-import-local" class="stack">
+          <label class="field"><span>chemin d’un GGUF déjà sur la machine</span>
+            <input type="text" name="path" placeholder="/home/moi/modeles/mistral.gguf" /></label>
+          <button class="btn small" type="submit">importer</button>
+        </form>
+      </div>
+      <div class="card">
+        <h4>Compte Hugging Face</h4>
+        <p class="tiny faint" style="margin-top:-4px">Nécessaire seulement pour les dépôts sous licence (Llama de Meta, par exemple). Le jeton reste en local.</p>
+        <form data-form="models-token" class="inline-form">
+          <input type="password" name="token" placeholder="${data.hfTokenSet ? 'jeton enregistré' : 'hf_…'}" />
+          <button class="btn small" type="submit">enregistrer</button>
+        </form>
+        <div class="hr"></div>
+        <h4>Miroir</h4>
+        <p class="tiny faint" style="margin-top:-4px">Si huggingface.co est lent ou bloqué, bascule sur hf-mirror.com. MURMUR s’en sert pour le manifeste et les fichiers.</p>
+        <form data-form="models-mirror" class="inline-form">
+          <select name="mirror" style="max-width:220px">
+            <option value="huggingface">Hugging Face</option>
+            <option value="mirror">hf-mirror.com</option>
+          </select>
+          <button class="btn small" type="submit">utiliser</button>
+        </form>
+      </div>
+    </div>
+  </div>`;
 }
 
 /* ── Panneau latéral ────────────────────────────────────────────────── */

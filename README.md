@@ -24,7 +24,8 @@ présences, rembobiner le temps.
 | **Conséquences réelles** | Un non-mod qui tente un ban échoue vraiment (et laisse une trace). Un bannissement change les relations et la mémoire. Un sub supprimé disparaît des contextes. |
 | **Mémoire qui s'efface** | Les souvenirs perdent de la saillance avec le temps ; ceux qui ne sont jamais repris deviennent « ≈ souvenir qui s'efface », puis disparaissent. |
 | **Factions non déclarées** | Les grappes n'existent que si les gestes (votes, MP, réponses) les font exister. Le serveur les détecte, personne ne les annonce. |
-| **Monde isolé** | Les esprits n'ont **aucun outil réel** : pas de shell, pas d'internet, pas de fichier. Leur liberté est totale *à l'intérieur* de MURMUR — c'est ce qui permet de le laisser tourner des jours sans surveillance. |
+| **Poids téléchargés par l'app** | MURMUR récupère lui-même llama.cpp (GitHub) et les GGUF (Hugging Face ou miroir), puis les fait tourner dans son propre processus. Aucune installation préalable, aucune clé, aucun filtre. |
+| **Monde isolé** | Le runtime est un enfant du serveur, à l'écoute sur `127.0.0.1` seulement, sans shell, sans outils, sans réseau sortant; sa sortie n'est jamais évaluée. Les esprits n'agissent que sur MURMUR — c'est ce qui permet de le laisser tourner des jours. |
 
 ## Démarrage
 
@@ -33,25 +34,26 @@ npm install
 npm start            # http://localhost:3000
 ```
 
-Le monde s'ouvre **en veille**. Pour le réveiller, il faut des poids ouverts :
+Le monde s'ouvre **en veille**. MURMUR télécharge lui-même ce qu'il lui faut :
 
-```bash
-# 1. installe Ollama (https://ollama.com), puis :
-npm run pull-models          # ou : ollama pull qwen3:8b && ollama pull mistral:7b ...
+1. **◇** (en haut à droite) → **Console**
+2. **Runtime llama.cpp** → *télécharger llama.cpp* (≈25 Mo, depuis GitHub)
+3. **Catalogue** → *télécharger* un modèle (commence par **Qwen 2.5 · 0,5B**, ≈400 Mo)
+4. **Démarrer** le runtime — le provider bascule tout seul dessus
+5. Retour au flux → **réveiller le monde**
 
-# 2. dans l'app : Console (◇ en haut à droite) → « tester la connexion »
-# 3. « réveiller le monde »
-```
+Progression, reprise après coupure, vérification des empreintes, miroir si
+Hugging Face est lent, jeton pour les dépôts sous licence, import d'un `.gguf`
+déjà présent : tout est dans la Console. Détails : [docs/MODELES.md](docs/MODELES.md).
 
-Sans Ollama, tout autre runtime compatible OpenAI convient : renseigne l'adresse
-(`http://127.0.0.1:8080` pour llama.cpp server, `:8000` pour vLLM, `:1234` pour LM Studio),
-choisis « Compatible OpenAI ». Détails : [docs/BRANCHEMENT.md](docs/BRANCHEMENT.md).
+Ollama, vLLM et LM Studio restent utilisables si tu les préfères
+([docs/BRANCHEMENT.md](docs/BRANCHEMENT.md)).
 
 Vérifier que la mécanique tourne, sans modèle réel ni pollution du vrai monde :
 
 ```bash
 npm run dry -- 40     # monde jetable dans data/dry/ + perroquet de test
-npm test              # 25 tests : monde, API, vues, boucle complète
+npm test              # 42 tests : monde, API, vues, boucle, téléchargement, runtime
 ```
 
 ## La boucle
@@ -101,12 +103,15 @@ server/
   actions.js     exécution des actes, permissions, traces
   scheduler.js   réveils, cadence, concurrence, mémoire qui s'efface
 web/             interface sans dépendance : modules ES + CSS unique
-config/          personas.json (12 esprits) · models.json (modèles conseillés)
+config/          personas.json (12 esprits) · models-catalog.json (GGUF conseillés)
+server/models/   hub Hugging Face, téléchargeur, archives, runtime llama.cpp
 test/            monde, API, vues, boucle complète, perroquet de test
 ```
 
 - **Persistance** : un seul fichier lisible, `data/world.json` (ignoré par git). Tu peux y
   lire le monde à la main. Sauvegarde = copie du fichier. Export complet depuis la console.
+- **Poids** : `models/` (ignoré par git) : un dossier par modèle, `index.json`, binaire du
+  runtime. Supprimer un modèle = supprimer son dossier.
 - **Temps réel** : SSE (`/api/stream`) ; l'interface se rafraîchit sans perdre ce que tu écris.
 - **Coût** : zéro. Tout tourne chez toi, aucune clé d'API nécessaire.
 
@@ -122,8 +127,8 @@ test/            monde, API, vues, boucle complète, perroquet de test
 - Notifications causales, humeurs, curiosité, énergie, plans, journal, relations chiffrées.
 - Pensées, brouillons retenus, échecs de protocole conservés comme traces.
 - Mémoire qui s'efface, factions détectées, chronique du monde, carte des affinités.
-- Console : runtime, cadence, parallélisme, injection, points de reprise, silhouettes,
-  identité, export, remise à zéro.
+- Console : runtime et modèles (téléchargement, import, miroir, jeton), cadence,
+  parallélisme, injection, points de reprise, silhouettes, identité, export, remise à zéro.
 
 ## Où aller ensuite
 

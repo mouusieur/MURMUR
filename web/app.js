@@ -14,6 +14,9 @@ const state = {
   postData: null,
   threads: null,
   models: null,
+  modelsData: null,
+  searchResults: null,
+  mirror: localStorage.getItem('murmur.mirror') || 'huggingface',
   dirty: false,
   typing: false,
   reachable: true,
@@ -70,9 +73,23 @@ async function loadRouteData() {
       const d = await api.drafts({ ...f, limit: 160 });
       state.drafts = d;
     } else if (r.name === 'messages') state.threads = await api.threads();
-    else if (r.name === 'console' && !state.models) state.models = await api.models();
+    else if (r.name === 'console') {
+      await loadModelsData();
+    }
   } catch (err) {
     toast(`✕ ${esc(err.message)}`);
+  }
+}
+
+async function loadModelsData() {
+  try {
+    const data = await api.models.all();
+    if (state.searchResults) data.searchResults = state.searchResults;
+    data.mirror = state.mirror;
+    state.modelsData = data;
+  } catch (err) {
+    state.modelsData = state.modelsData || null;
+    toast(`✕ modèles : ${esc(err.message)}`);
   }
 }
 
@@ -189,7 +206,7 @@ async function render({ preserveScroll = false } = {}) {
       html = state.threads ? A.messagesView({ threads: state.threads.threads, world: w }) : '<div class="empty">chargement…</div>';
       break;
     case 'console':
-      html = A.consoleView({ world: w, models: state.models });
+      html = A.consoleView({ world: { ...w, modelsData: state.modelsData } });
       break;
     default:
       html = V.feedView({ world: w, admin });
@@ -203,6 +220,31 @@ async function render({ preserveScroll = false } = {}) {
 
 function missing(what) {
   return `<div class="empty">Cet endroit n’existe pas (ou plus).<br><a class="mono tiny" href="#/">retour au flux</a></div>`;
+}
+
+/* ── Panneau modèles (rafraîchi sans toucher au reste) ──────────────── */
+
+let modelsTimer = null;
+
+function paintModelsPanel() {
+  if (state.route.name !== 'console') return;
+  const host = document.getElementById('models-panel');
+  if (!host || !state.modelsData) return;
+  const el = document.activeElement;
+  if (el && host.contains(el) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
+  const html = A.modelsPanel({ data: state.modelsData });
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = html;
+  const fresh = wrapper.firstElementChild;
+  if (fresh) host.replaceWith(fresh);
+}
+
+function scheduleModelsRefresh(delay = 400) {
+  clearTimeout(modelsTimer);
+  modelsTimer = setTimeout(async () => {
+    await loadModelsData();
+    paintModelsPanel();
+  }, delay);
 }
 
 /* ── Rafraîchissement live ──────────────────────────────────────────── */
@@ -348,6 +390,81 @@ const ACTIONS = {
     await loadWorld();
     location.hash = '#/';
   },
+  async 'models-refresh'() {
+    await loadModelsData();
+    paintModelsPanel();
+    toast('état des modèles actualisé');
+  },
+  async 'models-install'(el) {
+    const { repo, quant } = el.dataset;
+    toast(`téléchargement de ${esc(repo.split('/').pop())}…`);
+    try {
+      await api.models.install({ repo, quant, mirror: state.mirror });
+      scheduleModelsRefresh(200);
+    } catch (err) {
+      toast(`✕ ${esc(err.message)}`);
+    }
+  },
+  async 'models-cancel'(el) {
+    await api.models.cancel(el.dataset.id);
+    scheduleModelsRefresh(200);
+  },
+  async 'models-remove'(el) {
+    if (!confirm('Supprimer ces poids du disque ?')) return;
+    await api.models.remove(el.dataset.id);
+    scheduleModelsRefresh(200);
+    await loadWorld();
+    render({ preserveScroll: true });
+  },
+  async 'models-start'(el) {
+    toast('démarrage du runtime…');
+    try {
+      const out = await api.models.runtimeStart({ modelId: el.dataset.id });
+      toast(`runtime prêt sur le port ${out.runtime.port}`);
+      await loadWorld();
+      await loadModelsData();
+      render({ preserveScroll: true });
+    } catch (err) {
+      toast(`✕ ${esc(err.message)}`);
+      scheduleModelsRefresh(300);
+    }
+  },
+  async 'runtime-install'() {
+    const accel = document.getElementById('accel')?.value || 'cpu';
+    toast('récupération de llama.cpp depuis GitHub…');
+    try {
+      await api.models.runtimeInstall({ accelerator: accel });
+      toast('runtime installé');
+    } catch (err) {
+      toast(`✕ ${esc(err.message)}`);
+    }
+    scheduleModelsRefresh(300);
+  },
+  async 'runtime-start'() {
+    toast('démarrage…');
+    try {
+      const out = await api.models.runtimeStart({});
+      toast(`runtime prêt sur le port ${out.runtime.port}`);
+      await loadWorld();
+      render({ preserveScroll: true });
+    } catch (err) {
+      toast(`✕ ${esc(err.message)}`);
+      scheduleModelsRefresh(300);
+    }
+  },
+  async 'runtime-stop'() {
+    await api.models.runtimeStop();
+    toast('runtime arrêté');
+    await loadWorld();
+    await loadModelsData();
+    render({ preserveScroll: true });
+  },
+  async 'models-hub-ping'() {
+    const el = document.getElementById('hub-status');
+    if (el) el.textContent = 'test en cours…';
+    const r = await api.models.ping(state.mirror);
+    if (el) el.textContent = r.ok ? `hub joignable (${r.ms} ms)` : `hub injoignable : ${r.error}`;
+  },
   async 'dm-open'(el) {
     openDrawer(dmDrawer(el.dataset.handle));
   },
@@ -477,6 +594,63 @@ const FORMS = {
     state.detail = await api.agent(form.dataset.id);
     await loadWorld();
     render({ preserveScroll: true });
+  },
+  async 'runtime-start'(form) {
+    const fd = new FormData(form);
+    toast('démarrage du runtime…');
+    const out = await api.models.runtimeStart({
+      modelId: fd.get('modelId'),
+      ctx: Number(fd.get('ctx')),
+      threads: Number(fd.get('threads')),
+      gpuLayers: Number(fd.get('gpuLayers')),
+      parallel: Number(fd.get('parallel')),
+    });
+    toast(`runtime prêt sur le port ${out.runtime.port}`);
+    await loadWorld();
+    await loadModelsData();
+    render({ preserveScroll: true });
+  },
+  async 'models-search'(form) {
+    const fd = new FormData(form);
+    const q = String(fd.get('q') || '').trim();
+    if (!q) return;
+    state.searchResults = null;
+    try {
+      const r = await api.models.search(q, state.mirror);
+      state.searchResults = r.results;
+      if (state.modelsData) state.modelsData.searchResults = r.results;
+      paintModelsPanel();
+      if (!r.results.length) toast('aucun dépôt GGUF trouvé');
+    } catch (err) {
+      toast(`✕ ${esc(err.message)}`);
+    }
+  },
+  async 'models-import-url'(form) {
+    const fd = new FormData(form);
+    await api.models.importUrl({ url: fd.get('url') });
+    toast('téléchargement lancé');
+    form.reset();
+    scheduleModelsRefresh(200);
+  },
+  async 'models-import-local'(form) {
+    const fd = new FormData(form);
+    await api.models.importLocal({ path: fd.get('path') });
+    toast('modèle importé');
+    form.reset();
+    scheduleModelsRefresh(200);
+  },
+  async 'models-token'(form) {
+    const fd = new FormData(form);
+    await api.models.token({ token: fd.get('token') });
+    toast('jeton enregistré');
+    scheduleModelsRefresh(200);
+  },
+  async 'models-mirror'(form) {
+    const fd = new FormData(form);
+    state.mirror = fd.get('mirror') || 'huggingface';
+    localStorage.setItem('murmur.mirror', state.mirror);
+    toast(`miroir : ${state.mirror}`);
+    scheduleModelsRefresh(100);
   },
   async 'puppet-say'(form) {
     const fd = new FormData(form);
@@ -630,6 +804,20 @@ connect(
     if (type === 'thinking' && data?.agentId && state.world) {
       const a = state.world.agents.find((x) => x.accountId === data.agentId);
       if (a) a.status = data.phase === 'start' ? 'thinking' : 'awake';
+    }
+    if (type === 'model:progress' && data) {
+      if (state.modelsData) {
+        const jobs = state.modelsData.jobs || [];
+        const i = jobs.findIndex((j) => j.id === data.id);
+        if (i === -1) jobs.unshift(data);
+        else jobs[i] = data;
+        state.modelsData.jobs = jobs.slice(0, 20);
+      }
+      if (data.status === 'done') {
+        toast('téléchargement terminé');
+        scheduleModelsRefresh(300);
+      }
+      scheduleModelsRefresh(500);
     }
     if (type === 'draft' && state.world) {
       state.world.analytics.totalDrafts = (state.world.analytics.totalDrafts || 0) + 1;

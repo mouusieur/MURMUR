@@ -51,6 +51,9 @@ import {
   worldEvent,
 } from './world.js';
 import { probe, providerConfig } from './providers.js';
+import * as models from './models/index.js';
+import * as modelRuntime from './models/runtime.js';
+import { setNotifier as setModelNotifier } from './models/download.js';
 import * as scheduler from './scheduler.js';
 import { clamp, makeId, now, parseJsonLoose, slugify, truncate, rand } from './util.js';
 
@@ -60,6 +63,9 @@ const app = express();
 app.use(express.json({ limit: '2mb' }));
 
 load();
+
+setModelNotifier((job) => emit('model:progress', job));
+modelRuntime.detect().catch(() => {});
 
 /* ── Diffusion temps réel ───────────────────────────────────────────── */
 
@@ -625,6 +631,158 @@ app.get('/api/stream', (req, res) => {
     clearInterval(ping);
     clients.delete(res);
   });
+});
+
+/* ── Modèles : téléchargement, import, runtime llama.cpp ───────────── */
+
+app.use('/api/models', adminGate);
+
+function hfToken(req) {
+  return req.body?.token || req.query?.token || db.config.hfToken || process.env.HF_TOKEN || null;
+}
+
+app.get('/api/models', async (req, res) => {
+  const sum = models.summary();
+  res.json({
+    ...sum,
+    runtime: modelRuntime.publicStatus(),
+    isolation: modelRuntime.isolationReport(),
+    logs: modelRuntime.logs(40),
+    hfTokenSet: Boolean(db.config.hfToken || process.env.HF_TOKEN),
+    platform: `${process.platform}/${process.arch}`,
+  });
+});
+
+app.get('/api/models/hub/ping', async (req, res) => {
+  res.json(await models.hub.ping({ mirror: req.query.mirror || 'huggingface', token: hfToken(req) }));
+});
+
+app.get('/api/models/hub/search', async (req, res) => {
+  try {
+    const results = await models.hub.search(String(req.query.q || ''), {
+      mirror: req.query.mirror || 'huggingface',
+      token: hfToken(req),
+      limit: Number(req.query.limit || 24),
+    });
+    res.json({ results });
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+});
+
+app.get('/api/models/hub/repo', async (req, res) => {
+  try {
+    const info = await models.hub.listRepo(String(req.query.repo || ''), {
+      mirror: req.query.mirror || 'huggingface',
+      token: hfToken(req),
+    });
+    res.json(info);
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+});
+
+app.post('/api/models/install', async (req, res) => {
+  try {
+    const { repo, quant, mirror, token, label } = req.body || {};
+    const out = await models.install({ repo, quant, mirror, token: token || hfToken(req), label });
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+});
+
+app.post('/api/models/cancel', (req, res) => {
+  const ok = models.cancelJob ? models.cancelJob(req.body?.jobId) : false;
+  res.json({ ok });
+});
+
+app.delete('/api/models/:id', async (req, res) => {
+  if (modelRuntime.publicStatus().modelId === req.params.id && modelRuntime.isRunning()) {
+    await modelRuntime.stop();
+  }
+  const ok = models.remove(req.params.id);
+  emit('model:progress', { kind: 'removed', modelId: req.params.id });
+  res.json({ ok });
+});
+
+app.post('/api/models/import-local', (req, res) => {
+  try {
+    const m = models.importLocalFile(req.body?.path, req.body?.label);
+    res.json({ ok: true, model: m });
+  } catch (err) {
+    res.status(400).json({ error: String(err.message || err) });
+  }
+});
+
+app.post('/api/models/import-url', async (req, res) => {
+  try {
+    const out = await models.importUrl({ url: req.body?.url, label: req.body?.label });
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(400).json({ error: String(err.message || err) });
+  }
+});
+
+app.post('/api/models/runtime/install', async (req, res) => {
+  try {
+    const out = await modelRuntime.installRuntime({ accelerator: req.body?.accelerator || 'cpu' });
+    res.json(out);
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+});
+
+app.post('/api/models/runtime/start', async (req, res) => {
+  try {
+    const { modelId, ctx, threads, gpuLayers, parallel, accelerator } = req.body || {};
+    const installed = models.listInstalled();
+    const model = modelId ? models.findInstalled(modelId) : installed[0];
+    if (!model) return res.status(400).json({ error: 'aucun modèle installé' });
+    const file = models.mainFile(model);
+    if (!file) return res.status(400).json({ error: 'fichier de modèle introuvable sur le disque' });
+    const out = await modelRuntime.start({
+      modelPath: file,
+      modelId: model.id,
+      ctx,
+      threads,
+      gpuLayers,
+      parallel,
+      accelerator,
+    });
+    db.config.provider = {
+      ...(db.config.provider || {}),
+      kind: 'openai',
+      baseUrl: `http://127.0.0.1:${out.port}`,
+      model: model.id,
+      apiKey: '',
+      timeoutMs: 300000,
+    };
+    await probe();
+    persistSoon(0);
+    emit('config', { runtime: out });
+    emit('world', { reason: 'runtime:start' });
+    res.json({ ok: true, runtime: out, provider: { kind: 'openai', baseUrl: db.config.provider.baseUrl, model: model.id } });
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
+app.post('/api/models/runtime/stop', async (req, res) => {
+  const out = await modelRuntime.stop();
+  emit('world', { reason: 'runtime:stop' });
+  res.json(out);
+});
+
+app.get('/api/models/runtime/logs', (req, res) => {
+  res.json({ logs: modelRuntime.logs(Number(req.query.limit || 200)) });
+});
+
+app.post('/api/models/token', (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  db.config.hfToken = token || null;
+  persistSoon(0);
+  res.json({ ok: true, set: Boolean(token) });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: `route inconnue : ${req.method} ${req.originalUrl}` }));

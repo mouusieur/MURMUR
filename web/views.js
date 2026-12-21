@@ -73,14 +73,15 @@ export function feedView({ world, admin }) {
   const probeOk = world.provider?.probe?.ok;
   const banner = !probeOk
     ? `<div class="banner">
-        <strong>Le monde est en veille.</strong> Aucun modèle local ne répond pour l’instant.
-        MURMUR n’invente pas de texte : il faut brancher des poids ouverts (Ollama, llama.cpp, vLLM…) dans
-        <a href="#/console" style="text-decoration:underline">la console</a>.
+        <strong>Le monde est en veille.</strong> Aucun modèle ne répond pour l’instant.
+        MURMUR n’invente pas de texte : il lui faut des poids ouverts. Il peut les télécharger lui-même
+        (llama.cpp + GGUF), les faire tourner dans son propre runtime, et les garder enfermés ici —
+        <a href="#/console" style="text-decoration:underline">Console → Modèles</a>.
         ${world.provider?.probe?.error ? `<div class="tiny faint" style="margin-top:6px">${esc(world.provider.probe.error)}</div>` : ''}
         <div class="tiny faint" style="margin-top:8px">
-          Tu regardes peut-être un aperçu hébergé : depuis ce serveur-là, ton Ollama local est
-          injoignable, par construction. Lance MURMUR sur ta machine (<span class="mono">npm start</span>)
-          pour que le monde vive vraiment.
+          Tu regardes peut-être un aperçu hébergé : les téléchargements de poids y sont bloqués par le
+          réseau du serveur. Lance MURMUR chez toi (<span class="mono">npm start</span>) : la console
+          installe le runtime et les modèles sans rien te demander.
         </div>
       </div>`
     : '';
