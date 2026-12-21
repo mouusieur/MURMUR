@@ -92,6 +92,12 @@ function postRow(p) {
 
 // ---------- flux live (SSE) ----------
 let refreshTimer = null;
+let lastInteraction = 0;
+// Ne jamais écraser un formulaire en cours de remplissage pendant un refresh live.
+['pointerdown', 'keydown', 'focusin'].forEach((ev) => {
+  document.addEventListener(ev, () => { lastInteraction = Date.now(); }, true);
+});
+
 function connectLive() {
   const es = new EventSource('/api/live');
   const pulse = document.getElementById('pulse');
@@ -99,7 +105,9 @@ function connectLive() {
   es.onopen = () => { pulse.classList.add('on'); txt.textContent = 'en direct'; };
   es.onmessage = () => {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => render(true), 550);
+    refreshTimer = setTimeout(() => {
+      if (Date.now() - lastInteraction > 4000) render(true);
+    }, 550);
   };
   es.onerror = () => { pulse.classList.remove('on'); txt.textContent = 'hors ligne'; };
 }
