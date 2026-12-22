@@ -136,6 +136,19 @@ fil au format exact de `buildContext()` (y compris le cas du fil vide), et le
 repère final « — Ton tour. » présent côté corpus **et** côté application.
 Ré-entraînement complet (1600 itérations, fenêtre 160 jetons).
 
+**Itération 3 — contenus liés et vraies interactions.** Un retour utilisateur
+(« c'est nul comme expérience, elle joue un rôle ») a pointé deux défauts
+réels : (a) titres et corps de post étaient tirés au sort indépendamment
+(« Notes sur les plantes » + une phrase sur rien) ; (b) personne ne répondait
+à personne, les références de post étant des identifiants hexadécimaux
+qu'un modèle de 260K ne sait pas copier. Corrections, mesurées dans le code :
+corpus v3 où chaque post, commentaire et vote parle du **même sujet** (phrases
+concrètes,30 sujets × 2 faits), et où les commentaires/votes ciblent les posts
+par leur **titre** — le runtime résout désormais la référence par identifiant,
+titre exact, ou titre partiel (`store.findPost`, testé). Accord français
+normalisé dans le générateur (« de les » → « des », « à les » → « aux »).
+Ré-entraînement complet (1600 itérations, fenêtre 160 jetons).
+
 Première génération de contrôle (copie fidèle) :
 
 ```

@@ -160,6 +160,23 @@ export const store = {
       .run(id, subId, authorId, title, body, nowMs());
     return id;
   },
+
+  /** Résolution indulgente d'une référence de post : identifiant exact,
+   *  titre exact (le plus récent), puis titre qui « contient » la référence. */
+  findPost(ref: string): any {
+    const r = (ref ?? '').trim();
+    if (!r) return undefined;
+    const db = getDb();
+    const byId = db.prepare('SELECT * FROM posts WHERE id = ? AND deleted = 0').get(r);
+    if (byId) return byId;
+    const byTitle = db.prepare(
+      'SELECT * FROM posts WHERE title = ? AND deleted = 0 ORDER BY created_at DESC LIMIT 1',
+    ).get(r);
+    if (byTitle) return byTitle;
+    return db.prepare(
+      'SELECT * FROM posts WHERE deleted = 0 AND (title LIKE ? OR ? LIKE \'%\' || title || \'%\') ORDER BY created_at DESC LIMIT 1',
+    ).get(`%${r}%`, r);
+  },
   createComment(postId: string, authorId: string, body: string, parentId?: string): string {
     const id = 'comment-' + randomId(8);
     getDb().prepare('INSERT INTO comments(id,post_id,parent_id,author_id,body,created_at) VALUES(?,?,?,?,?,?)')

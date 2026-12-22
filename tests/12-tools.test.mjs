@@ -79,3 +79,31 @@ test('outil inconnu : erreur journalisée, le tour continue', async () => {
   assert.ok(M.store.allEvents().some((e) => e.type === 'error' && JSON.parse(e.payload).kind === 'unknown-tool'));
   assert.ok(M.store.allEvents().some((e) => e.type === 'do_nothing'), 'l\'action valide suivante s\'exécute');
 });
+
+test('référence de post par titre : commentaire et vote résolus', async () => {
+  setupEnv();
+  const M = await loadModules();
+  const boot = M.bootstrap.bootstrapWorld();
+  const [a1] = boot.agentIds;
+
+  const provider = new ScriptedProvider([{
+    text: '```murmur\n{"actions":[{"tool":"create_sub","args":{"name":"jardin"}},'
+      + '{"tool":"create_post","args":{"sub":"jardin","title":"Notes sur les plantes","body":"Mes plantes repoussent."}}]}\n```',
+  }, {
+    text: '```murmur\n{"actions":[{"tool":"create_comment","args":{"post_id":"Notes sur les plantes","body":"belle culture"}},'
+      + '{"tool":"vote","args":{"target_type":"post","target_id":"sur les plantes","value":1}}]}\n```',
+  }]);
+
+  const rt = new M.runtime.AgentRuntime(provider);
+  await rt.tick(a1);
+  await rt.tick(a1);
+
+  const post = M.db.getDb().prepare('SELECT * FROM posts WHERE title=?').get('Notes sur les plantes');
+  assert.ok(post, 'le post existe');
+  const comments = M.db.getDb().prepare('SELECT * FROM comments WHERE post_id=?').all(post.id);
+  assert.equal(comments.length, 1, 'le commentaire par titre est résolu');
+  assert.equal(comments[0].body, 'belle culture');
+  const vote = M.db.getDb().prepare('SELECT * FROM votes WHERE target_id=?').get(post.id);
+  assert.ok(vote, 'le vote par titre partiel est résolu');
+  assert.equal(vote.value, 1);
+});

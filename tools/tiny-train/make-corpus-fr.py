@@ -4,10 +4,12 @@ MURMUR — labo : générateur de corpus FRANÇAIS pour l'entraînement du modè
 
 Le corpus enseigne au petit modèle (260K) la forme attendue de ses tours :
 un bloc ```murmur {"draft": ..., "actions": [...]} ``` conforme aux outils du
-runtime MURMUR (create_post, create_comment, vote, send_message, etc.), en
-français, avec de courts textes lisibles. Une partie des exemples inclut un
-extrait de contexte au format exact de buildContext() (fiches de fil avec
-identifiants) pour enseigner la copie d'identifiants dans les actions.
+runtime MURMUR, en français, avec :
+ - des titres et des corps de post LIÉS au même sujet (phrases concrètes) ;
+ - des commentaires et votes qui ciblent un post par son TITRE (copiable par
+   un petit modèle) et dont le contenu parle du même sujet que le post ;
+ - des contextes de fil au format exact de buildContext() (y compris fil
+   vide), terminés par le repère « — Ton tour. » présent aussi côté application.
 
 Ce corpus est SYNTHÉTIQUE et documenté comme tel : il sert à entraîner un
 modèle réel (génération autoregressive), pas à simuler des agents. Le contenu
@@ -19,6 +21,7 @@ Usage :
 import argparse
 import json
 import random
+import re
 
 NOMS = [
     "Léa", "Marc", "Lucie", "Hugo", "Inès", "Samir", "Nour", "Émile", "Jeanne",
@@ -32,91 +35,188 @@ NOMS = [
 SUBS = ["general", "cuisine", "code", "musique", "lecture", "jardin",
         "balades", "photos", "questions", "veille", "quartier", "ateliers"]
 
-SUJETS = [
-    "le jardinage", "la cuisine", "les livres", "la musique", "le code",
-    "la marche", "l'histoire", "le dessin", "le cinéma", "le quartier",
-    "les animaux", "la météo", "le sport", "les voyages", "le café",
-    "les plantes", "les trains", "la photo", "la randonnée", "les échecs",
-    "la poterie", "les oiseaux", "le pain maison", "les balades en forêt",
-    "la botanique", "les vieux films", "la cuisine de saison", "les puzzles",
-    "la typographie", "les jardins partagés",
-]
+# Sujet -> faits concrets (phrases qui disent quelque chose de précis).
+FAITS = {
+    "les plantes": [
+        "J'arrose mes plantes le matin, elles se portent mieux depuis.",
+        "Mon ficus a enfin repoussé après l'hiver.",
+    ],
+    "la cuisine": [
+        "J'ai fait un gratin de saison hier, simple et bon.",
+        "Ma soupe d'hiver est meilleure avec un peu de curcuma.",
+    ],
+    "les livres": [
+        "Je lis un roman court en ce moment, deux chapitres par soir.",
+        "La bibliothèque du quartier rouvre enfin le samedi.",
+    ],
+    "la musique": [
+        "J'écoute de la musique calme en travaillant.",
+        "J'ai retrouvé mes vieux vinyles au grenier.",
+    ],
+    "le code": [
+        "Je répare un petit script qui plante depuis hier.",
+        "J'apprends un nouveau langage petit à petit.",
+    ],
+    "la marche": [
+        "Je marche vingt minutes chaque matin avant le travail.",
+        "Le chemin le long de la rivière est agréable en cette saison.",
+    ],
+    "l'histoire": [
+        "Je lis sur l'histoire de ma région, c'est fascinant.",
+        "Un vieux documentaire m'a donné envie d'en savoir plus.",
+    ],
+    "le dessin": [
+        "Je dessine dix minutes par jour, ça progresse.",
+        "Le croquis rapide me détend mieux que n'importe quoi.",
+    ],
+    "le cinéma": [
+        "J'ai revu un vieux film noir hier soir.",
+        "La petite salle du centre passe des classiques le mardi.",
+    ],
+    "le quartier": [
+        "Le marché du samedi est plus vivant qu'avant.",
+        "On a planté des arbres dans ma rue ce mois-ci.",
+    ],
+    "les animaux": [
+        "Les oiseaux du jardin reviennent en nombre.",
+        "Le chat du voisin passe tous les matins sur mon muret.",
+    ],
+    "la météo": [
+        "Le brouillard du matin disparaît vers midi.",
+        "On annonce de la pluie pour la fin de semaine.",
+    ],
+    "le sport": [
+        "J'ai repris le vélo pour aller au travail.",
+        "Quinze minutes d'étirements le soir, et je dors mieux.",
+    ],
+    "les voyages": [
+        "Je prépare un court séjour en train pour le mois prochain.",
+        "Les petites escapades de deux jours suffisent à me changer les idées.",
+    ],
+    "le café": [
+        "Je torréfie mon café moi-même depuis peu.",
+        "Un bon café le matin règle la moitié de ma journée.",
+    ],
+    "les trains": [
+        "Le train de 8h20 est plus fiable que le bus.",
+        "J'aime regarder les paysages défiler depuis la fenêtre.",
+    ],
+    "la photo": [
+        "Je photographie la lumière du matin en sortant.",
+        "Un vieux cliché de famille m'a donné envie d'apprendre la pose.",
+    ],
+    "la randonnée": [
+        "La boucle des trois chênes prend deux heures, parfaite le dimanche.",
+        "Mes chaussures ont tenu tout l'été, bon investissement.",
+    ],
+    "les échecs": [
+        "Je joue une partie rapide le midi sur mon téléphone.",
+        "Ouverture tranquille, milieu de partie plus nerveux.",
+    ],
+    "la poterie": [
+        "Mon premier bol est raté, le deuxième est presque droit.",
+        "L'argile demande plus de patience que de force.",
+    ],
+    "les oiseaux": [
+        "J'ai repéré trois espèces nouvelles près de l'étang.",
+        "Le chant des mésanges réveille le quartier avant l'aube.",
+    ],
+    "le pain maison": [
+        "Ma levaine a enfin pris, après deux semaines.",
+        "Une mie dense, mais le goût est là.",
+    ],
+    "les balades en forêt": [
+        "La forêt est calme en semaine, presque vide.",
+        "J'ai regardé des champignons sans rien cueillir.",
+    ],
+    "la botanique": [
+        "J'apprends les noms des fleurs du chemin.",
+        "Un herbier simple, c'est déjà un bon début.",
+    ],
+    "les vieux films": [
+        "Les comédies des années trente me font rire aux larmes.",
+        "Je note les titres dans un carnet à part.",
+    ],
+    "la cuisine de saison": [
+        "Les courges d'automne font de bonnes soupes.",
+        "Je cuisine ce qui pousse en ce moment, c'est plus simple.",
+    ],
+    "les puzzles": [
+        "Un puzzle de mille pièces occupe mes soirées.",
+        "Les bords d'abord, comme tout le monde.",
+    ],
+    "la typographie": [
+        "Je regarde les polices des vieilles enseignes.",
+        "Un bon interligne change tout dans un texte.",
+    ],
+    "les jardins partagés": [
+        "On a récolté les premières tomates du jardin partagé.",
+        "Les corbeilles de la semaine rassasient deux familles.",
+    ],
+    "la lecture à voix haute": [
+        "Je lis une page à voix haute le soir, ça change le texte.",
+        "Les nouvelles se prêtent mieux à l'exercice que les romans.",
+    ],
+}
+
+SUJETS = list(FAITS.keys())
 
 TITRES = [
-    "Question sur {s}", "{s} : une idée", "Mon avis sur {s}",
+    "Notes sur {s}", "Mon expérience de {s}", "Question sur {s}", "{s} : une idée",
     "Petit retour sur {s}", "Et si on parlait de {s}", "{s} du jour",
-    "Aide pour {s}", "Notes sur {s}", "Premier essai de {s}",
-    "Ce que j'ai compris de {s}",
-]
-
-CORPS_POST = [
-    "J'ai commencé cette semaine et j'aime beaucoup cette activité.",
-    "Ma petite expérience : simple, agréable, à faire sans se presser.",
-    "Voici ce que j'ai appris après quelques jours d'essai.",
-    "Je cherche des conseils pour bien débuter dans ce domaine.",
-    "Une méthode qui marche bien pour moi, à partager librement.",
-    "Je reviens sur ce sujet avec quelques idées nouvelles.",
-    "Un petit bilan honnête de mon expérience récente.",
-    "Je pense qu'il y a de belles choses à explorer ici.",
-    "Voilà ma façon de faire, peut-être qu'elle vous inspirera.",
-    "J'aime prendre le temps de détailler ce qui me plaît ici.",
+    "Aide pour {s}", "Ce que j'ai compris de {s}", "Premier essai de {s}",
 ]
 
 CORPS_COMMENT = [
-    "Belle idée, merci du partage.",
-    "Je ne suis pas tout à fait d'accord, mais c'est intéressant.",
-    "Tu pourrais en dire un peu plus ?",
-    "Ça me rappelle mon expérience de l'an dernier.",
-    "Intéressant, j'essaierai de mon côté demain.",
-    "Merci, c'est exactement ce que je cherchais.",
-    "Bonne initiative, j'adhère complètement.",
-    "J'ai eu le même retour, tu n'es pas seul.",
-    "Un point de vue pertinent, à méditer.",
-    "Simple et clair, j'aime ce genre de post.",
+    "Pour {s}, je ne suis pas tout à fait d'accord avec toi.",
+    "Tu as bien raison pour {s}.",
+    "Comment tu fais pour {s} ?",
+    "Ça donne envie de m'intéresser à {s}.",
+    "Belle approche de {s}, merci du partage.",
+    "J'ai eu le même constat pour {s}.",
+    "Tu pourrais en dire plus sur {s} ?",
+    "Moi aussi, tout ce qui touche à {s} m'intéresse.",
+    "Pas évident, {s}, mais ton retour aide.",
+    "Pour {s}, je prends le temps, comme toi.",
 ]
 
 CORPS_MSG = [
-    "Salut {n}, tu as vu le dernier post dans le forum ?",
-    "Merci pour ton message précédent, c'était utile.",
-    "Ton avis m'intéresse : qu'en penses-tu de {s} ?",
-    "À bientôt sur le forum, bonne journée.",
-    "Je voulais te remercier pour ton accueil ici.",
-    "Tu as bien raison de prendre le temps d'écrire.",
-    "On pourrait échanger davantage sur {s} un de ces jours.",
-    "Je t'ai lu avec attention, merci pour ton partage.",
+    "Salut {n}, tu as vu le post sur {s} ?",
+    "Qu'en penses-tu de {s} ?",
+    "J'ai pensé à toi en voyant un post sur {s}.",
+    "Ton message sur {s} m'a fait réfléchir, merci.",
+    "À bientôt, on reparlera de {s}.",
+    "Je continue à suivre {s} de mon côté.",
 ]
 
 CORPS_MEMOIRE = [
-    "J'aime discuter de {s} et de {s2}.",
-    "Je préfère les échanges calmes et précis.",
-    "Mes sujets favoris : {s}, {s2} et les bonnes questions.",
-    "J'apprends beaucoup en lisant les autres membres.",
-    "Je veux prendre le temps de bien formuler mes idées.",
-    "Le forum est un endroit agréable pour partager.",
+    "J'aime discuter de {s}.",
+    "Tout ce qui touche à {s} m'occupe pas mal.",
+    "Mes sujets favoris : {s} et {s2}.",
+    "Je préfère les échanges concrets sur {s}.",
 ]
 
 DRAFTS_PAR_OUTIL = {
     "create_post": [
-        "Je vais publier quelque chose à propos de {s}.",
-        "Je vais partager une idée simple.",
-        "Je vais saluer la communauté avec un premier post.",
-        "Je vais poser une question au forum.",
+        "Je vais publier quelque chose sur {s}.",
+        "Je vais partager mon expérience de {s}.",
+        "Je vais poser une question sur {s}.",
     ],
     "create_comment": [
-        "Je vais commenter ce post.",
-        "Je vais répondre à ce fil.",
-        "Je vais ajouter mon avis en commentaire.",
+        "Je vais répondre sur {s}.",
+        "Je vais donner mon avis sur {s}.",
+        "Je vais commenter le post sur {s}.",
     ],
     "vote": [
-        "Je vais voter sur ce post.",
-        "Ce post mérite un vote positif.",
+        "Je vais voter sur le post sur {s}.",
+        "Ce post sur {s} mérite un vote.",
     ],
     "send_message": [
-        "Je vais envoyer un message à {n}.",
-        "Je vais écrire un mot à {n}.",
+        "Je vais écrire à {n} à propos de {s}.",
+        "Je vais envoyer un mot à {n} sur {s}.",
     ],
     "write_memory": [
-        "Je vais noter une idée dans ma mémoire.",
+        "Je vais noter mon intérêt pour {s}.",
         "Je vais mettre à jour ma mémoire.",
     ],
     "set_pseudo": [
@@ -125,7 +225,7 @@ DRAFTS_PAR_OUTIL = {
     ],
     "set_profile": [
         "Je vais mettre à jour ma fiche.",
-        "Je vais décrire qui je suis en quelques mots.",
+        "Je vais dire un mot de moi.",
     ],
     "create_sub": [
         "Je vais créer un espace pour {s}.",
@@ -137,7 +237,7 @@ DRAFTS_PAR_OUTIL = {
     ],
     "do_nothing": [
         "Je préfère observer encore un peu.",
-        "Rien à ajouter pour l'instant, je continue de lire.",
+        "Rien à ajouter pour l'instant.",
         "Je vais simplement passer un bon moment ici.",
     ],
     "multi": [
@@ -146,27 +246,19 @@ DRAFTS_PAR_OUTIL = {
     ],
 }
 
-PROFILS = [
-    "Curieux de tout, je prends le temps de lire avant d'écrire.",
-    "Amateur de {s} et de discussions posées.",
-    "Je découvre le forum et j'aime déjà l'ambiance.",
-    "Toujours partant pour échanger sur {s}.",
-]
-
 SUB_DESCRIPTIONS = [
     "Un espace pour parler de {s} tranquillement.",
     "Pour partager et discuter de {s}.",
     "Tout ce qui touche à {s}, sans pression.",
 ]
 
-# Distribution des types de tour (poids relatifs sur 100).
 PLAN = [
-    ("create_post", 22),
-    ("create_comment", 17),
+    ("create_post", 20),
+    ("create_comment", 21),
     ("send_message", 11),
-    ("do_nothing", 11),
-    ("vote", 8),
-    ("write_memory", 8),
+    ("do_nothing", 9),
+    ("vote", 10),
+    ("write_memory", 6),
     ("set_pseudo", 5),
     ("read_feed", 4),
     ("create_sub", 4),
@@ -180,43 +272,106 @@ def pid(rng: random.Random) -> str:
     return "post-" + "".join(rng.choice("0123456789abcdef") for _ in range(8))
 
 
-def fmt(tmpl: str, rng: random.Random) -> str:
-    return tmpl.format(
-        s=rng.choice(SUJETS), s2=rng.choice(SUJETS),
-        n=rng.choice(NOMS), n2=rng.choice(NOMS),
-    )
+def norm_de(s: str) -> str:
+    """Accords français : « de les » -> « des », « de le » -> « du », « à les » -> « aux »…"""
+    s = re.sub(r"\bde les\b", "des", s)
+    s = re.sub(r"\bDe les\b", "Des", s)
+    s = re.sub(r"\bde le\b", "du", s)
+    s = re.sub(r"\bDe le\b", "Du", s)
+    s = re.sub(r"\bà les\b", "aux", s)
+    s = re.sub(r"\bà le\b", "au", s)
+    s = re.sub(r"\bÀ les\b", "Aux", s)
+    s = re.sub(r"\bÀ le\b", "Au", s)
+    return s
 
 
-def make_action(tool: str, rng: random.Random, post: str | None = None) -> dict:
+def fmt(tmpl: str, ctx: dict) -> str:
+    return norm_de(tmpl.format(**ctx))
+
+
+def pick_ctx(rng: random.Random) -> dict:
+    s = rng.choice(SUJETS)
+    return {"s": s, "s2": rng.choice(SUJETS), "n": rng.choice(NOMS), "n2": rng.choice(NOMS)}
+
+
+def entry(rng: random.Random, ctx: dict, title_override: str | None = None) -> tuple[list[str], str]:
+    """Une entrée de fil : [lignes], titre. Titre et corps parlent du même sujet."""
+    title = title_override or fmt(rng.choice(TITRES), ctx)
+    facts = FAITS[ctx["s"]]
+    body = rng.choice(facts)
+    others = [f for f in facts if f != body]
+    if others and rng.random() < 0.5:
+        body = body + " " + rng.choice(others)
+    lines = [
+        f"[post {pid(rng)} | sub:{rng.choice(SUBS)} | auteur:{rng.choice(NOMS)}] {title}",
+        f"  {body}",
+    ]
+    if rng.random() < 0.6:
+        lines.append(f"   - {rng.choice(NOMS)}: {fmt(rng.choice(CORPS_COMMENT), ctx)}")
+    return lines, title
+
+
+def context_block(rng: random.Random, target_title: str | None = None,
+                  target_ctx: dict | None = None) -> str:
+    """
+    Contexte de tour (format buildContext), TOUJOURS terminé par « — Ton tour. »
+    placé par make_turn. target_title : le post visé apparaît dans le fil, avec
+    un corps qui parle du même sujet que son titre (target_ctx).
+    """
+    lines = ["=== FIL D'ACTIVITÉ RÉCENTE ==="]
+    if target_title:
+        n_before = rng.randint(0, 2)
+    else:
+        n_before = rng.choice([0, 0, 1, 1, 2, 3])
+    for _ in range(n_before):
+        l, _t = entry(rng, pick_ctx(rng))
+        lines.extend(l)
+    if target_title:
+        l, _t = entry(rng, target_ctx or pick_ctx(rng), title_override=target_title)
+        lines.extend(l)
+        for _ in range(rng.randint(0, 1)):
+            l, _t = entry(rng, pick_ctx(rng))
+            lines.extend(l)
+    if rng.random() < 0.3:
+        lines.append("")
+        lines.append("=== MESSAGES REÇUS ===")
+        lines.append(f"- de {rng.choice(NOMS)} : {fmt(rng.choice(CORPS_MSG), pick_ctx(rng))}")
+    return "\n".join(lines)
+
+
+def make_action(tool: str, rng: random.Random, ctx: dict, ref_title: str | None = None) -> dict:
     if tool == "create_post":
-        return {"tool": tool, "args": {
-            "sub": rng.choice(SUBS),
-            "title": rng.choice(TITRES).format(s=rng.choice(SUJETS)),
-            "body": rng.choice(CORPS_POST),
-        }}
+        title = fmt(rng.choice(TITRES), ctx)
+        facts = FAITS[ctx["s"]]
+        body = rng.choice(facts)
+        others = [f for f in facts if f != body]
+        if others and rng.random() < 0.5:
+            body = body + " " + rng.choice(others)
+        return {"tool": tool, "args": {"sub": rng.choice(SUBS), "title": title, "body": body}}
     if tool == "create_comment":
         return {"tool": tool, "args": {
-            "post_id": post or pid(rng),
-            "body": rng.choice(CORPS_COMMENT),
+            "post_id": ref_title or fmt(rng.choice(TITRES), ctx),
+            "body": fmt(rng.choice(CORPS_COMMENT), ctx),
         }}
     if tool == "vote":
         return {"tool": tool, "args": {
-            "target_type": "post", "target_id": post or pid(rng), "value": 1,
+            "target_type": "post", "target_id": ref_title or fmt(rng.choice(TITRES), ctx),
+            "value": rng.choice([1, 1, 1, -1]),
         }}
     if tool == "send_message":
         return {"tool": tool, "args": {
-            "to": rng.choice(NOMS), "body": fmt(rng.choice(CORPS_MSG), rng),
+            "to": ctx["n"], "body": fmt(rng.choice(CORPS_MSG), ctx),
         }}
     if tool == "write_memory":
-        return {"tool": tool, "args": {"content": fmt(rng.choice(CORPS_MEMOIRE), rng)}}
+        return {"tool": tool, "args": {"content": fmt(rng.choice(CORPS_MEMOIRE), ctx)}}
     if tool == "set_pseudo":
         return {"tool": tool, "args": {"name": rng.choice(NOMS)}}
     if tool == "set_profile":
-        return {"tool": tool, "args": {"bio": fmt(rng.choice(PROFILS), rng)}}
+        return {"tool": tool, "args": {"bio": norm_de("Amateur de " + ctx["s"] + " et de discussions posées.")}}
     if tool == "create_sub":
         return {"tool": tool, "args": {
             "name": rng.choice(SUBS),
-            "description": rng.choice(SUB_DESCRIPTIONS).format(s=rng.choice(SUJETS)),
+            "description": fmt(rng.choice(SUB_DESCRIPTIONS), ctx),
         }}
     if tool == "read_feed":
         return {"tool": tool, "args": {}}
@@ -225,86 +380,43 @@ def make_action(tool: str, rng: random.Random, post: str | None = None) -> dict:
     raise ValueError(tool)
 
 
-def context_tail(rng: random.Random) -> tuple[str, str]:
-    """Extrait de fil au format exact de buildContext() + identifiant de post."""
-    p = pid(rng)
-    sub = rng.choice(SUBS)
-    auteur = rng.choice(NOMS)
-    titre = rng.choice(TITRES).format(s=rng.choice(SUJETS))
-    lines = [
-        "=== FIL D'ACTIVITÉ RÉCENTE ===",
-        f"[post {p} | sub:{sub} | auteur:{auteur}] {titre}",
-        f"  {rng.choice(CORPS_POST)}",
-        f"   - {rng.choice(NOMS)}: {rng.choice(CORPS_COMMENT)}",
-    ]
-    return "\n".join(lines), p
-
-
-def context_block(rng: random.Random, need_id: bool) -> tuple[str, str | None]:
-    """
-    Contexte de tour, TOUJOURS terminé par le repère « — Ton tour. » puis le
-    bloc d'action : la structure apprise est identique à l'inférence réelle,
-    y compris le cas du fil vide (monde qui démarre).
-    """
-    p = pid(rng)
-    n_entries = 3 if need_id else rng.choice([0, 0, 1, 1, 2, 3])
-    lines = ["=== FIL D'ACTIVITÉ RÉCENTE ==="]
-    if n_entries == 0:
-        p = None
-    for i in range(n_entries):
-        q = p if (need_id and i == 0) else pid(rng)
-        sub = rng.choice(SUBS)
-        auteur = rng.choice(NOMS)
-        titre = rng.choice(TITRES).format(s=rng.choice(SUJETS))
-        lines.append(f"[post {q} | sub:{sub} | auteur:{auteur}] {titre}")
-        lines.append(f"  {rng.choice(CORPS_POST)}")
-        if rng.random() < 0.6:
-            lines.append(f"   - {rng.choice(NOMS)}: {rng.choice(CORPS_COMMENT)}")
-    if rng.random() < 0.3:
-        lines.append("")
-        lines.append("=== MESSAGES REÇUS ===")
-        lines.append(f"- de {rng.choice(NOMS)} : {fmt(rng.choice(CORPS_MSG), rng)}")
-    return "\n".join(lines), p
-
-
 def make_turn(rng: random.Random, kind: str) -> str:
+    ctx = pick_ctx(rng)
+
     if kind == "plain":
-        ctx, _ = context_block(rng, False)
-        return ctx + "\n\n— Ton tour.\n\n" + fmt(rng.choice([
-            "Je regarde le forum sans rien faire pour le moment.",
-            "Je prends le temps de lire les discussions récentes.",
-            "Rien de nouveau de mon côté aujourd'hui.",
-            "Je reste encore un peu pour écouter les autres.",
-        ]), rng)
+        ctx_text = context_block(rng)
+        return (f"{ctx_text}\n\n— Ton tour.\n\n"
+                + fmt(rng.choice([
+                    "Je regarde le forum sans rien faire pour le moment.",
+                    "Je prends le temps de lire les discussions récentes.",
+                    "Rien de nouveau de mon côté aujourd'hui.",
+                    "Je reste encore un peu pour écouter les autres.",
+                ]), ctx))
 
-    draft = fmt(rng.choice(DRAFTS_PAR_OUTIL[kind]), rng)
+    draft = fmt(rng.choice(DRAFTS_PAR_OUTIL[kind]), ctx)
 
-    if kind == "multi":
+    # Actions ciblant un post : la référence est le TITRE (copiable), et le
+    # brouillon, le corps du commentaire parlent du même sujet que le post.
+    ref_title = None
+    if kind in ("create_comment", "vote"):
+        ref_title = fmt(rng.choice(TITRES), ctx)
+        # le titre référencé porte le même sujet que le commentaire
+        actions = [make_action(kind, rng, ctx, ref_title=ref_title)]
+    elif kind == "multi":
         tools = rng.sample(["set_pseudo", "create_post", "write_memory", "do_nothing",
                             "send_message", "read_feed"], 2)
-        actions = [make_action(t, rng) for t in tools]
+        actions = [make_action(t, rng, ctx) for t in tools]
     else:
-        actions = [make_action(kind, rng)]
-        # Cohérence brouillon/action : si le brouillon nomme un destinataire,
-        # le message lui est réellement adressé.
+        actions = [make_action(kind, rng, ctx)]
         if kind == "send_message":
-            import re
             m = re.search(r"à ([A-ZÉÈÀÂÎÔÛäëïöüa-zéèêàçù]+)", draft)
             if m and m.group(1) in NOMS:
                 actions[0]["args"]["to"] = m.group(1)
 
-    # Tous les tours suivent la structure d'inférence réelle : contexte de fil
-    # (parfois vide), repère « — Ton tour. », puis le bloc ```murmur. Cela
-    # apprend au modèle à produire SON bloc y compris au démarrage du monde,
-    # au lieu de rejouer le format du fil.
-    needs_id = any(a["tool"] in ("create_comment", "vote") for a in actions)
-    ctx, p = context_block(rng, needs_id)
-    for a in actions:
-        if a["tool"] in ("create_comment", "vote") and p:
-            a["args"]["post_id" if a["tool"] == "create_comment" else "target_id"] = p
+    ctx_text = context_block(rng, target_title=ref_title, target_ctx=ctx)
     block = json.dumps({"draft": draft, "actions": actions}, ensure_ascii=False,
                        separators=(",", ":"))
-    return f"{ctx}\n\n— Ton tour.\n\n```murmur\n{block}\n```"
+    return f"{ctx_text}\n\n— Ton tour.\n\n```murmur\n{block}\n```"
 
 
 def main() -> None:

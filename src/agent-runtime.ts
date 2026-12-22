@@ -191,12 +191,11 @@ export class AgentRuntime {
         break;
       }
       case 'create_comment': {
-        const postId = String(a.post_id ?? '');
-        const p = (getDb().prepare('SELECT id FROM posts WHERE id=? AND deleted=0').get(postId)) as any;
+        const p = store.findPost(String(a.post_id ?? a.ref ?? ''));
         if (!p) break;
         const body = String(a.body ?? '').slice(0, 4000);
-        const id = store.createComment(postId, agent.id, body, a.parent_id ? String(a.parent_id) : undefined);
-        store.logEvent('comment_created', agent.id, { comment: id, post: postId });
+        const id = store.createComment(p.id, agent.id, body, a.parent_id ? String(a.parent_id) : undefined);
+        store.logEvent('comment_created', agent.id, { comment: id, post: p.id });
         this.extractMentions(body).forEach((t) => {
           store.addMention('comment', id, agent.id, t);
           if (t !== agent.id) wake.push(t);
@@ -205,10 +204,15 @@ export class AgentRuntime {
       }
       case 'vote': {
         const targetType = String(a.target_type ?? 'post');
-        const targetId = String(a.target_id ?? '');
+        let targetId = String(a.target_id ?? a.ref ?? '');
         const value = Number(a.value);
         if (!['post', 'comment'].includes(targetType) || !targetId) break;
         if (![1, -1, 0].includes(value)) break;
+        if (targetType === 'post') {
+          const p = store.findPost(targetId);
+          if (!p) break;
+          targetId = p.id;
+        }
         store.vote(agent.id, targetType, targetId, value);
         store.logEvent('vote', agent.id, { target_type: targetType, target_id: targetId, value });
         break;
