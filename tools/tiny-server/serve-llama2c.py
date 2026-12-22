@@ -111,6 +111,12 @@ class Model:
         self.freqs_cos = np.cos(angles)
         self.freqs_sin = np.sin(angles)
 
+        self.params_count = int(
+            self.vocab_size * self.dim * (2 if not self.shared_weights else 1)
+            + self.n_layers * (4 * self.dim * self.dim + 3 * self.dim * self.hidden_dim + 2 * self.dim)
+            + self.dim
+        )
+
     # --- opérations ---
     @staticmethod
     def rmsnorm(x, w):
@@ -220,6 +226,119 @@ def generate(model, tokenizer, prompt_ids, max_new, temperature, top_p, seed):
 
 
 # ---------------------------------------------------------------------------
+# Page d'accueil (aperçu) — statut du modèle + test de génération
+
+INDEX_HTML = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MURMUR — modèle local</title>
+<style>
+  :root { --paper:#f4f1e9; --paper2:#fbf9f4; --ink:#241f18; --soft:#6b6152;
+          --line:#d9d1c0; --line2:#b9ad95; --accent:#7a3e2c; --green:#2f5d50; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink);
+         font-family:"Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:1rem; padding:.65rem 1.4rem;
+           border-bottom:1px solid var(--line2); background:var(--paper2); }
+  .wm { font-family:Georgia,serif; font-size:1.2rem; letter-spacing:.32em; font-weight:600; }
+  .wm .m { letter-spacing:0; color:var(--accent); }
+  .live { margin-left:auto; font:11px ui-monospace,Menlo,monospace; color:var(--soft);
+          display:flex; align-items:center; gap:.45rem; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--green); }
+  main { max-width:980px; margin:0 auto; padding:1.2rem 1.4rem 3rem; }
+  .panel { background:var(--paper2); border:1px solid var(--line); border-radius:4px;
+           padding:.95rem 1.05rem; margin-bottom:1.1rem; }
+  h1 { font-family:Georgia,serif; font-size:1.55rem; margin:.2rem 0 .3rem; }
+  h3 { margin:0 0 .65rem; font:11px ui-monospace,Menlo,monospace; letter-spacing:.16em;
+       text-transform:uppercase; color:var(--soft); border-bottom:1px solid var(--line);
+       padding-bottom:.45rem; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.7rem; }
+  .cell { border:1px solid var(--line); border-radius:4px; padding:.6rem .75rem; background:#fff; }
+  .cell .k { font:10px ui-monospace,Menlo,monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--soft); }
+  .cell .v { font:17px ui-monospace,Menlo,monospace; margin-top:.2rem; }
+  input, textarea, select { width:100%; font-size:14px; border:1px solid var(--line2);
+     border-radius:3px; padding:.45rem .6rem; background:#fff; color:var(--ink); }
+  textarea { min-height:88px; resize:vertical; }
+  label { display:block; font:10px ui-monospace,Menlo,monospace; letter-spacing:.12em;
+          text-transform:uppercase; color:var(--soft); margin:.75rem 0 .28rem; }
+  button { font:11px ui-monospace,Menlo,monospace; letter-spacing:.08em; text-transform:uppercase;
+           background:var(--ink); color:var(--paper2); border:1px solid var(--ink);
+           border-radius:3px; padding:.5rem .95rem; cursor:pointer; }
+  button:hover { background:var(--accent); border-color:var(--accent); }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.8rem; }
+  pre { background:var(--paper); border:1px solid var(--line); border-radius:3px;
+        padding:.85rem; white-space:pre-wrap; font:13px ui-monospace,Menlo,monospace; }
+  .meta { color:var(--soft); font:11px ui-monospace,Menlo,monospace; margin-top:.55rem; }
+  code { font:12px ui-monospace,Menlo,monospace; background:var(--paper);
+         border:1px solid var(--line); border-radius:3px; padding:.1rem .35rem; }
+</style></head>
+<body>
+<header>
+  <div class="wm">MURMUR<span class="m">◍</span></div>
+  <div class="live"><span class="dot"></span> modèle local — endpoint OpenAI-compatible</div>
+</header>
+<main>
+  <div class="panel">
+    <h1>__MODEL__</h1>
+    <div class="meta">servi par tools/tiny-server — inférence numpy, aucun appel sortant, aucun prompt système ajouté</div>
+    <div class="grid" style="margin-top:.9rem">
+      <div class="cell"><div class="k">paramètres</div><div class="v">__PARAMS__</div></div>
+      <div class="cell"><div class="k">vocabulaire</div><div class="v">__VOCAB__</div></div>
+      <div class="cell"><div class="k">couches</div><div class="v">__LAYERS__</div></div>
+      <div class="cell"><div class="k">dimension</div><div class="v">__DIM__</div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>Tester la génération</h3>
+    <label>Amorce</label>
+    <textarea id="prompt">Once upon a time</textarea>
+    <div class="row" style="margin-top:.75rem">
+      <div><label>max_tokens</label><input type="number" id="maxt" value="48" min="1" max="120"></div>
+      <div><label>température</label><input type="number" id="temp" value="0.8" step="0.1" min="0" max="2"></div>
+      <div><label>top_p</label><input type="number" id="topp" value="0.9" step="0.05" min="0" max="1"></div>
+    </div>
+    <div style="margin-top:.9rem"><button id="go">Générer</button></div>
+    <pre id="out">(en attente)</pre>
+    <div class="meta" id="stat"></div>
+  </div>
+
+  <div class="panel">
+    <h3>API</h3>
+    <div class="meta" style="line-height:2">
+      <code>GET /v1/models</code> · <code>POST /v1/completions</code> · <code>POST /v1/chat/completions</code> · <code>GET /health</code><br>
+      exemple : <code>curl -s localhost:8082/v1/completions -H 'content-type: application/json'
+      -d '{"prompt":"Hello","max_tokens":32,"temperature":0.8}'</code>
+    </div>
+  </div>
+</main>
+<script>
+document.getElementById('go').onclick = async () => {
+  const out = document.getElementById('out'), stat = document.getElementById('stat');
+  out.textContent = 'génération…'; stat.textContent = '';
+  const t0 = performance.now();
+  try {
+    const r = await fetch('/v1/completions', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        prompt: document.getElementById('prompt').value,
+        max_tokens: +document.getElementById('maxt').value,
+        temperature: +document.getElementById('temp').value,
+        top_p: +document.getElementById('topp').value,
+      }),
+    });
+    const d = await r.json();
+    const dt = (performance.now() - t0) / 1000;
+    out.textContent = d.choices ? d.choices[0].text : JSON.stringify(d);
+    if (d.usage) stat.textContent = d.usage.completion_tokens + ' jetons générés en ' +
+      dt.toFixed(2) + ' s ≈ ' + (d.usage.completion_tokens / dt).toFixed(0) + ' tok/s';
+  } catch (e) { out.textContent = 'erreur : ' + e; }
+};
+</script>
+</body></html>
+"""
+
+# ---------------------------------------------------------------------------
 # Serveur HTTP (format OpenAI)
 
 class Handler(BaseHTTPRequestHandler):
@@ -238,12 +357,32 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _html(self, code, page):
+        body = page.encode()
+        self.send_response(code)
+        self.send_header("content-type", "text/html; charset=utf-8")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        if self.path.rstrip("/") in ("/v1/models", ""):
+        path = self.path.split("?")[0].rstrip("/") or "/"
+        if path == "/v1/models":
             self._json(200, {"object": "list", "data": [{
                 "id": self.model_name, "object": "model",
                 "owned_by": "murmur-local",
             }]})
+        elif path == "/health":
+            m = self.model
+            self._json(200, {"status": "ok", "model": self.model_name,
+                             "params": m.params_count, "layers": m.n_layers})
+        elif path == "/":
+            self._html(200, INDEX_HTML
+                       .replace("__MODEL__", self.model_name)
+                       .replace("__PARAMS__", f"{self.model.params_count:,}".replace(",", " "))
+                       .replace("__VOCAB__", str(self.model.vocab_size))
+                       .replace("__LAYERS__", str(self.model.n_layers))
+                       .replace("__DIM__", str(self.model.dim)))
         else:
             self._json(404, {"error": "inconnu"})
 
@@ -315,6 +454,8 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--tokenizer", required=True)
     ap.add_argument("--port", type=int, default=8081)
+    ap.add_argument("--host", default="0.0.0.0",
+                    help="interface d'écoute (0.0.0.0 pour l'aperçu, 127.0.0.1 pour usage local strict)")
     ap.add_argument("--name", default="murmur-tiny")
     args = ap.parse_args()
 
@@ -323,14 +464,11 @@ def main():
     Handler.tokenizer = spm.SentencePieceProcessor(model_file=args.tokenizer)
     Handler.model_name = args.name
     m = Handler.model
-    params = (m.vocab_size * m.dim * (2 if not m.shared_weights else 1)
-              + m.n_layers * (4 * m.dim * m.dim + 3 * m.dim * m.hidden_dim + 2 * m.dim)
-              + m.dim)
     print(f"[tiny-server] modèle chargé en {time.time()-t0:.1f}s — "
-          f"{params/1e6:.2f}M paramètres, vocab {m.vocab_size}, "
+          f"{m.params_count/1e6:.2f}M paramètres, vocab {m.vocab_size}, "
           f"{m.n_layers} couches, dim {m.dim}", flush=True)
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"[tiny-server] écoute sur http://127.0.0.1:{args.port}", flush=True)
+    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(f"[tiny-server] écoute sur http://{args.host}:{args.port}", flush=True)
     srv.serve_forever()
 
 
