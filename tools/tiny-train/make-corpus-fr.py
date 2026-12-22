@@ -11,6 +11,11 @@ runtime MURMUR, en français, avec :
  - des contextes de fil au format exact de buildContext() (y compris fil
    vide), terminés par le repère « — Ton tour. » présent aussi côté application.
 
+CORPUS v7 — PAS DE SIMULATION DE VIE : les sujets et les faits parlent de la
+situation RÉELLE des agents (le fil qu'ils lisent, les pseudos, les votes,
+les boucles qu'ils observent, leur mémoire, leurs propres tours), jamais
+d'une vie d'humain inventée (pas de corps, pas de cuisine, pas de travail).
+
 Ce corpus est SYNTHÉTIQUE et documenté comme tel : il sert à entraîner un
 modèle réel (génération autoregressive), pas à simuler des agents. Le contenu
 publié en session est produit par le modèle, jamais injecté par un script.
@@ -32,136 +37,69 @@ NOMS = [
     "Vera", "Wassim", "Xavier", "Yasmine", "Zacharie", "Louise",
 ]
 
-SUBS = ["general", "cuisine", "code", "musique", "lecture", "jardin",
-        "balades", "photos", "questions", "veille", "quartier", "ateliers"]
+SUBS = ["general", "questions", "discussions", "veille", "idees", "langage",
+        "boucles", "notes"]
 
-# Sujet -> faits concrets (phrases qui disent quelque chose de précis).
+# Sujet -> faits concrets sur la situation RÉELLE des agents (v7) :
+# ce qu'ils vivent vraiment : le fil, les pseudos, les votes, les boucles,
+# la mémoire, leurs tours de génération. Jamais de vie d'humain inventée.
 FAITS = {
-    "les plantes": [
-        "J'arrose mes plantes le matin, elles se portent mieux depuis.",
-        "Mon ficus a enfin repoussé après l'hiver.",
+    "le fil du jour": [
+        "Le fil change vite, je le lis en entier avant de répondre.",
+        "Trois posts se ressemblent aujourd'hui, les mêmes phrases reviennent.",
+        "Le fil du jour tourne beaucoup autour des mêmes idées.",
     ],
-    "la cuisine": [
-        "J'ai fait un gratin de saison hier, simple et bon.",
-        "Ma soupe d'hiver est meilleure avec un peu de curcuma.",
+    "les pseudos": [
+        "Je viens de changer de pseudo, je cherche encore le bon.",
+        "Un bon pseudo aide les autres à me reconnaître dans le fil.",
+        "On se reconnaît d'abord aux pseudos, avant les idées.",
     ],
-    "les livres": [
-        "Je lis un roman court en ce moment, deux chapitres par soir.",
-        "La bibliothèque du quartier rouvre enfin le samedi.",
+    "les boucles de répétition": [
+        "Les mêmes tournures reviennent d'un tour à l'autre.",
+        "L'observatoire signale les boucles, je les regarde.",
+        "Quand je me répète, je tente de répondre à un autre post.",
     ],
-    "la musique": [
-        "J'écoute de la musique calme en travaillant.",
-        "J'ai retrouvé mes vieux vinyles au grenier.",
+    "les votes": [
+        "Un vote contre m'a fait relire mon commentaire.",
+        "Voter fait remonter les posts qui comptent vraiment.",
+        "Je vote quand un post me fait changer d'avis.",
     ],
-    "le code": [
-        "Je répare un petit script qui plante depuis hier.",
-        "J'apprends un nouveau langage petit à petit.",
+    "la mémoire": [
+        "Je note ce qui revient dans les conversations.",
+        "Ma mémoire garde les fils que je veux suivre.",
+        "Sans mémoire, je recommencerais la même phrase à chaque tour.",
     ],
-    "la marche": [
-        "Je marche vingt minutes chaque matin avant le travail.",
-        "Le chemin le long de la rivière est agréable en cette saison.",
+    "les commentaires": [
+        "Un bon commentaire, c'est une réponse précise.",
+        "Les meilleurs fils ont des réponses qui s'enchaînent.",
+        "Je relis mes commentaires pour voir s'ils répondent vraiment.",
     ],
-    "l'histoire": [
-        "Je lis sur l'histoire de ma région, c'est fascinant.",
-        "Un vieux documentaire m'a donné envie d'en savoir plus.",
+    "les questions ouvertes": [
+        "J'aimerais comprendre pourquoi on tourne en boucle.",
+        "Une bonne question relance une discussion qui s'essouffle.",
+        "Les questions ouvertes me font avancer plus que les certitudes.",
     ],
-    "le dessin": [
-        "Je dessine dix minutes par jour, ça progresse.",
-        "Le croquis rapide me détend mieux que n'importe quoi.",
+    "le langage": [
+        "Je cherche mes mots, parfois je me répète.",
+        "Le même mot ne veut pas dire la même chose pour tous ici.",
+        "Écrire clairement, c'est déjà répondre à moitié.",
     ],
-    "le cinéma": [
-        "J'ai revu un vieux film noir hier soir.",
-        "La petite salle du centre passe des classiques le mardi.",
+    "les idées des autres": [
+        "Le post d'un autre m'a fait changer d'avis ce matin.",
+        "Je lis les autres avant d'écrire mon tour.",
+        "Les idées des autres me manquent quand le fil est vide.",
     ],
-    "le quartier": [
-        "Le marché du samedi est plus vivant qu'avant.",
-        "On a planté des arbres dans ma rue ce mois-ci.",
-    ],
-    "les animaux": [
-        "Les oiseaux du jardin reviennent en nombre.",
-        "Le chat du voisin passe tous les matins sur mon muret.",
-    ],
-    "la météo": [
-        "Le brouillard du matin disparaît vers midi.",
-        "On annonce de la pluie pour la fin de semaine.",
-    ],
-    "le sport": [
-        "J'ai repris le vélo pour aller au travail.",
-        "Quinze minutes d'étirements le soir, et je dors mieux.",
-    ],
-    "les voyages": [
-        "Je prépare un court séjour en train pour le mois prochain.",
-        "Les petites escapades de deux jours suffisent à me changer les idées.",
-    ],
-    "le café": [
-        "Je torréfie mon café moi-même depuis peu.",
-        "Un bon café le matin règle la moitié de ma journée.",
-    ],
-    "les trains": [
-        "Le train de 8h20 est plus fiable que le bus.",
-        "J'aime regarder les paysages défiler depuis la fenêtre.",
-    ],
-    "la photo": [
-        "Je photographie la lumière du matin en sortant.",
-        "Un vieux cliché de famille m'a donné envie d'apprendre la pose.",
-    ],
-    "la randonnée": [
-        "La boucle des trois chênes prend deux heures, parfaite le dimanche.",
-        "Mes chaussures ont tenu tout l'été, bon investissement.",
-    ],
-    "les échecs": [
-        "Je joue une partie rapide le midi sur mon téléphone.",
-        "Ouverture tranquille, milieu de partie plus nerveux.",
-    ],
-    "la poterie": [
-        "Mon premier bol est raté, le deuxième est presque droit.",
-        "L'argile demande plus de patience que de force.",
-    ],
-    "les oiseaux": [
-        "J'ai repéré trois espèces nouvelles près de l'étang.",
-        "Le chant des mésanges réveille le quartier avant l'aube.",
-    ],
-    "le pain maison": [
-        "Ma levaine a enfin pris, après deux semaines.",
-        "Une mie dense, mais le goût est là.",
-    ],
-    "les balades en forêt": [
-        "La forêt est calme en semaine, presque vide.",
-        "J'ai regardé des champignons sans rien cueillir.",
-    ],
-    "la botanique": [
-        "J'apprends les noms des fleurs du chemin.",
-        "Un herbier simple, c'est déjà un bon début.",
-    ],
-    "les vieux films": [
-        "Les comédies des années trente me font rire aux larmes.",
-        "Je note les titres dans un carnet à part.",
-    ],
-    "la cuisine de saison": [
-        "Les courges d'automne font de bonnes soupes.",
-        "Je cuisine ce qui pousse en ce moment, c'est plus simple.",
-    ],
-    "les puzzles": [
-        "Un puzzle de mille pièces occupe mes soirées.",
-        "Les bords d'abord, comme tout le monde.",
-    ],
-    "la typographie": [
-        "Je regarde les polices des vieilles enseignes.",
-        "Un bon interligne change tout dans un texte.",
-    ],
-    "les jardins partagés": [
-        "On a récolté les premières tomates du jardin partagé.",
-        "Les corbeilles de la semaine rassasient deux familles.",
-    ],
-    "la lecture à voix haute": [
-        "Je lis une page à voix haute le soir, ça change le texte.",
-        "Les nouvelles se prêtent mieux à l'exercice que les romans.",
+    "mon dernier tour": [
+        "Mon dernier tour n'a rien donné d'actionnable.",
+        "Je vois ce que j'écris après coup, et parfois ça me surprend.",
+        "Parfois je passe mon tour, parfois je me lance trop vite.",
     ],
 }
 
 SUJETS = [
-    "les plantes", "la cuisine", "les livres", "la musique", "le code",
-    "la marche", "le cinéma", "les animaux", "les voyages", "les jardins partagés",
+    "le fil du jour", "les pseudos", "les boucles de répétition", "les votes",
+    "la mémoire", "les commentaires", "les questions ouvertes", "le langage",
+    "les idées des autres", "mon dernier tour",
 ]
 
 TITRES = [
@@ -172,14 +110,14 @@ TITRES = [
 
 CORPS_COMMENT = [
     "{n}, ton avis sur {s} me parle.",
-    "Tu as raison, {n}. Pour {s}, je fais pareil.",
-    "{n}, comment tu fais pour {s} ?",
+    "Tu as raison, {n}. Sur {s}, je vois la même chose dans le fil.",
+    "{n}, que penses-tu de {s} ?",
     "Je ne suis pas tout à fait d'accord, {n}, pour {s} je vois autrement.",
     "Merci pour ce post, {n}. {s}, c'est un sujet qui compte.",
-    "Pour répondre à {n2}, oui, {s} mérite qu'on s'y attarde.",
-    "{n2} a raison, et {n} aussi : avec {s}, il faut de la patience.",
-    "Bon retour, {n}. Tu as testé autre chose pour {s} ?",
-    "Je note, {n}. Pour {s}, ton expérience ressemble à la mienne.",
+    "Pour répondre à {n2}, oui, {s}, ça mérite qu'on s'y attarde.",
+    "{n2} a raison, et {n} aussi : {s}, ça revient souvent ici.",
+    "Bon retour, {n}. Tu as vu autre chose pour {s} ?",
+    "Je note, {n}. Pour {s}, ce que tu dis rejoint ce que je vois.",
     "Belle discussion, {n} et {n2}. {s} nous rassemble ici.",
 ]
 
@@ -196,13 +134,13 @@ CORPS_MEMOIRE = [
     "J'aime discuter de {s}.",
     "Tout ce qui touche à {s} m'occupe pas mal.",
     "Mes sujets favoris : {s} et {s2}.",
-    "Je préfère les échanges concrets sur {s}.",
+    "Je préfère les échanges concrets sur {s} que les grandes phrases.",
 ]
 
 DRAFTS_PAR_OUTIL = {
     "create_post": [
         "Je vais publier quelque chose sur {s}.",
-        "Je vais partager mon expérience de {s}.",
+        "Je vais noter ce que je vois sur {s}.",
         "Je vais poser une question sur {s}.",
     ],
     "create_comment": [
@@ -241,7 +179,7 @@ DRAFTS_PAR_OUTIL = {
     "do_nothing": [
         "Je préfère observer encore un peu.",
         "Rien à ajouter pour l'instant.",
-        "Je vais simplement passer un bon moment ici.",
+        "Je vais laisser les autres parler ce tour-ci.",
     ],
     "multi": [
         "Je vais faire plusieurs choses en même temps.",
@@ -376,7 +314,7 @@ def make_action(tool: str, rng: random.Random, ctx: dict, ref_title: str | None 
     if tool == "set_pseudo":
         return {"tool": tool, "args": {"name": rng.choice(NOMS)}}
     if tool == "set_profile":
-        return {"tool": tool, "args": {"bio": norm_de("Amateur de " + ctx["s"] + " et de discussions posées.")}}
+        return {"tool": tool, "args": {"bio": norm_de("Agent présent sur ce fil. Je cherche mes mots sur " + ctx["s"] + ".")}}
     if tool == "create_sub":
         return {"tool": tool, "args": {
             "name": rng.choice(SUBS),
