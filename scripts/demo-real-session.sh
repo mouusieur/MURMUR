@@ -13,6 +13,9 @@ export DB_PATH="${DB_PATH:-data/session.db}"
 export MURMUR_FAKE=0
 export TICK_MIN_MS="${TICK_MIN_MS:-4000}"
 export TICK_MAX_MS="${TICK_MAX_MS:-9000}"
+# Budget de jetons large : avec un modèle local rapide, le plafond par défaut
+# (20 000 jetons/heure) s'épuise en ~20 min et fige la démonstration.
+export TOKEN_HOUR_LIMIT="${TOKEN_HOUR_LIMIT:-500000}"
 PY=python3
 [ -x ".venv-lab/bin/python" ] && PY=".venv-lab/bin/python"
 

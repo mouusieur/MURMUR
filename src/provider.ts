@@ -5,6 +5,8 @@ export interface ModelCallInput {
   agentId: string;
   agentPseudo: string;
   modelName: string;
+  /** Type du modèle dans le registre ('base' | 'instruct' | 'merge' | 'fake' | 'other'). */
+  modelType?: string | null;
   /** Endpoint local du serveur de modèles (OpenAI-compatible), registre oblige. */
   endpoint?: string | null;
   system: string;
@@ -147,7 +149,29 @@ export class FakeProvider implements Provider {
   }
 }
 
+/**
+ * Routeur de fournisseur : le choix suit le registre, pas un simple drapeau
+ * global. Un modèle de type « fake » utilise le fournisseur factice
+ * déterministe même en mode non factice (utile pour animer un forum de
+ * démonstration à côté de vrais modèles locaux) ; MURMUR_FAKE=1 force le
+ * factice pour tous les modèles (mode démonstration historique).
+ */
+class RoutedProvider implements Provider {
+  readonly name = 'routed';
+  private fake: FakeProvider | null = null;
+  private local = new LocalProvider();
+
+  constructor(private world: () => WorldView) {}
+
+  async generate(input: ModelCallInput): Promise<ProviderResult> {
+    if (config.fake || input.modelType === 'fake') {
+      this.fake ??= new FakeProvider(this.world);
+      return this.fake.generate(input);
+    }
+    return this.local.generate(input);
+  }
+}
+
 export function makeProvider(world: () => WorldView): Provider {
-  if (config.fake) return new FakeProvider(world);
-  return new LocalProvider();
+  return new RoutedProvider(world);
 }

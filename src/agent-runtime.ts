@@ -72,6 +72,7 @@ export class AgentRuntime {
           agentId,
           agentPseudo: agent.pseudo,
           modelName,
+          modelType: model?.type ?? null,
           endpoint,
           system,
           prompt,
