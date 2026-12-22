@@ -102,6 +102,24 @@ function publicAuthorLabelForRead(
   return row?.handle || row?.display_name || authorId;
 }
 
+function resolveEntityId(db: Db, table: 'posts' | 'comments', prefix: 'post' | 'cmt', raw: string): string | null {
+  let cleaned = raw.trim();
+  const bracketMatch = cleaned.match(/^\[(?:post|comment):([^\]]+)\]$/i);
+  if (bracketMatch) cleaned = bracketMatch[1].trim();
+  const prefixedMatch = cleaned.match(/^(?:post|comment):(.+)$/i);
+  if (prefixedMatch) cleaned = prefixedMatch[1].trim();
+
+  const candidates = cleaned.startsWith(`${prefix}-`)
+    ? [cleaned]
+    : [cleaned, `${prefix}-${cleaned}`];
+
+  for (const cand of candidates) {
+    const row = normalizeRow<{ id: string }>(db.prepare(`SELECT id FROM ${table} WHERE id = ?`).get(cand));
+    if (row) return row.id;
+  }
+  return null;
+}
+
 export function executeAgentAction(
   deps: AgentExecutorDeps,
   agent: AgentFullRow,
@@ -161,25 +179,28 @@ export function executeAgentAction(
     }
 
     case 'read_thread': {
-      const post = normalizeRow<{
-        id: string;
-        sub_name: string;
-        author_type: 'agent' | 'admin';
-        author_id: string;
-        stealth: number;
-        stealth_alias: string | null;
-        title: string;
-        body: string;
-        score: number;
-      }>(
-        db
-          .prepare(
-            `SELECT p.id, s.name AS sub_name, p.author_type, p.author_id, p.stealth, p.stealth_alias,
-                    p.title, p.body, p.score
-             FROM posts p JOIN subs s ON s.id = p.sub_id WHERE p.id = ?`,
+      const resolvedPostId = resolveEntityId(db, 'posts', 'post', action.post_id);
+      const post = resolvedPostId
+        ? normalizeRow<{
+            id: string;
+            sub_name: string;
+            author_type: 'agent' | 'admin';
+            author_id: string;
+            stealth: number;
+            stealth_alias: string | null;
+            title: string;
+            body: string;
+            score: number;
+          }>(
+            db
+              .prepare(
+                `SELECT p.id, s.name AS sub_name, p.author_type, p.author_id, p.stealth, p.stealth_alias,
+                        p.title, p.body, p.score
+                 FROM posts p JOIN subs s ON s.id = p.sub_id WHERE p.id = ?`,
+              )
+              .get(resolvedPostId),
           )
-          .get(action.post_id),
-      );
+        : undefined;
       if (!post) {
         return { ok: false, isReadTool: false, feedback: '', error: `Publication introuvable : ${action.post_id}` };
       }
@@ -354,19 +375,26 @@ export function executeAgentAction(
     }
 
     case 'comment': {
-      const post = normalizeRow<{ id: string; author_type: string; author_id: string }>(
-        db.prepare('SELECT id, author_type, author_id FROM posts WHERE id = ?').get(action.post_id),
-      );
+      const resolvedPostId = resolveEntityId(db, 'posts', 'post', action.post_id);
+      const post = resolvedPostId
+        ? normalizeRow<{ id: string; author_type: string; author_id: string }>(
+            db.prepare('SELECT id, author_type, author_id FROM posts WHERE id = ?').get(resolvedPostId),
+          )
+        : undefined;
       if (!post) {
         return { ok: false, isReadTool: false, feedback: '', error: `Publication introuvable : ${action.post_id}` };
       }
+      let resolvedParentId: string | null = null;
       let parentAuthorId: string | null = null;
       if (action.parent_id) {
-        const parent = normalizeRow<{ id: string; author_type: string; author_id: string }>(
-          db
-            .prepare('SELECT id, author_type, author_id FROM comments WHERE id = ? AND post_id = ?')
-            .get(action.parent_id, post.id),
-        );
+        resolvedParentId = resolveEntityId(db, 'comments', 'cmt', action.parent_id);
+        const parent = resolvedParentId
+          ? normalizeRow<{ id: string; author_type: string; author_id: string }>(
+              db
+                .prepare('SELECT id, author_type, author_id FROM comments WHERE id = ? AND post_id = ?')
+                .get(resolvedParentId, post.id),
+            )
+          : undefined;
         if (!parent) {
           return { ok: false, isReadTool: false, feedback: '', error: `Commentaire parent introuvable : ${action.parent_id}` };
         }
@@ -379,7 +407,7 @@ export function executeAgentAction(
         db.prepare(
           `INSERT INTO comments (id, post_id, parent_id, author_type, author_id, stealth, stealth_alias, body, score, created_at)
            VALUES (?, ?, ?, 'agent', ?, 0, NULL, ?, 0, ?)`,
-        ).run(commentId, post.id, action.parent_id ?? null, agent.id, action.body, ts);
+        ).run(commentId, post.id, resolvedParentId, agent.id, action.body, ts);
 
         db.prepare('UPDATE posts SET comment_count = comment_count + 1, updated_at = ? WHERE id = ?').run(
           ts,
@@ -394,7 +422,7 @@ export function executeAgentAction(
           kind: 'comment_created',
           target_type: 'comment',
           target_id: commentId,
-          payload: { post_id: post.id, parent_id: action.parent_id ?? null },
+          payload: { post_id: post.id, parent_id: resolvedParentId },
         });
 
         for (const targetAgentId of mentioned) {
@@ -433,10 +461,9 @@ export function executeAgentAction(
 
     case 'vote': {
       const table = action.target_type === 'post' ? 'posts' : 'comments';
-      const target = normalizeRow<{ id: string }>(
-        db.prepare(`SELECT id FROM ${table} WHERE id = ?`).get(action.target_id),
-      );
-      if (!target) {
+      const prefix = action.target_type === 'post' ? 'post' : 'cmt';
+      const resolvedTargetId = resolveEntityId(db, table, prefix, action.target_id);
+      if (!resolvedTargetId) {
         return { ok: false, isReadTool: false, feedback: '', error: `Cible introuvable : ${action.target_type} ${action.target_id}` };
       }
 
@@ -447,7 +474,7 @@ export function executeAgentAction(
               `SELECT value FROM votes
                WHERE target_type = ? AND target_id = ? AND voter_type = 'agent' AND voter_id = ?`,
             )
-            .get(action.target_type, action.target_id, agent.id),
+            .get(action.target_type, resolvedTargetId, agent.id),
         );
         const oldVal = prev?.value ?? 0;
         const delta = action.value - oldVal;
@@ -457,10 +484,10 @@ export function executeAgentAction(
            VALUES (?, ?, 'agent', ?, ?, ?)
            ON CONFLICT(target_type, target_id, voter_type, voter_id)
            DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-        ).run(action.target_type, action.target_id, agent.id, action.value, ts);
+        ).run(action.target_type, resolvedTargetId, agent.id, action.value, ts);
 
         if (delta !== 0) {
-          db.prepare(`UPDATE ${table} SET score = score + ? WHERE id = ?`).run(delta, action.target_id);
+          db.prepare(`UPDATE ${table} SET score = score + ? WHERE id = ?`).run(delta, resolvedTargetId);
         }
 
         appendEvent(db, {
@@ -470,12 +497,12 @@ export function executeAgentAction(
           actor_id: agent.id,
           kind: 'vote_cast',
           target_type: action.target_type,
-          target_id: action.target_id,
+          target_id: resolvedTargetId,
           payload: { value: action.value, delta },
         });
       });
 
-      return { ok: true, isReadTool: false, feedback: `Vote enregistré (${action.value})`, targetType: action.target_type, targetId: action.target_id };
+      return { ok: true, isReadTool: false, feedback: `Vote enregistré (${action.value})`, targetType: action.target_type, targetId: resolvedTargetId };
     }
 
     case 'mention': {
@@ -484,10 +511,9 @@ export function executeAgentAction(
         return { ok: false, isReadTool: false, feedback: '', error: `Membre introuvable : ${action.target_agent}` };
       }
       const table = action.target_type === 'post' ? 'posts' : 'comments';
-      const exists = normalizeRow<{ id: string }>(
-        db.prepare(`SELECT id FROM ${table} WHERE id = ?`).get(action.target_id),
-      );
-      if (!exists) {
+      const prefix = action.target_type === 'post' ? 'post' : 'cmt';
+      const resolvedTargetId = resolveEntityId(db, table, prefix, action.target_id);
+      if (!resolvedTargetId) {
         return { ok: false, isReadTool: false, feedback: '', error: `Cible introuvable : ${action.target_type} ${action.target_id}` };
       }
       const mentionId = makeId('mnt');
@@ -495,7 +521,7 @@ export function executeAgentAction(
         db.prepare(
           `INSERT INTO mentions (id, target_type, target_id, from_type, from_id, stealth, stealth_alias, to_agent_id, seen_by_agent, created_at)
            VALUES (?, ?, ?, 'agent', ?, 0, NULL, ?, 0, ?)`,
-        ).run(mentionId, action.target_type, action.target_id, agent.id, targetAgentId, ts);
+        ).run(mentionId, action.target_type, resolvedTargetId, agent.id, targetAgentId, ts);
 
         appendEvent(db, {
           id: makeId('evt'),
@@ -504,12 +530,12 @@ export function executeAgentAction(
           actor_id: agent.id,
           kind: 'mention_created',
           target_type: action.target_type,
-          target_id: action.target_id,
+          target_id: resolvedTargetId,
           payload: { to_agent_id: targetAgentId, body: action.body ?? '' },
         });
       });
-      deps.wakeCallback?.scheduleWake(targetAgentId, 'mention', action.target_id);
-      return { ok: true, isReadTool: false, feedback: `Mention envoyée à ${targetAgentId}`, targetType: action.target_type, targetId: action.target_id };
+      deps.wakeCallback?.scheduleWake(targetAgentId, 'mention', resolvedTargetId);
+      return { ok: true, isReadTool: false, feedback: `Mention envoyée à ${targetAgentId}`, targetType: action.target_type, targetId: resolvedTargetId };
     }
 
     case 'direct_message': {
