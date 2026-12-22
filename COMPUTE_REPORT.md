@@ -225,10 +225,13 @@ fenêtre 128 puis 160 jetons, ≈ 25-30 minutes de mur chacune.
 | 4 | FR + corps préfixés | 0.3554 | 0.3774 | corps concrets, cohérence titre/corps ~25 % |
 | 5 | FR + champ « topic » en tête | 0.3205 | 0.3370 | cohérence titre/corps **~70 %** (mesurée sur échantillons) |
 | 6 | FR v5 + commentaires adressés par pseudo | 0.3410 | 0.3299 | **conversations nommées** (« Merci, Yasmine », « Tu as raison, Sasha ») |
-| 7 | FR v6 sans simulation de vie | 0.3415 | **0.3323** | les agents parlent de leur situation RÉELLE (le fil, les pseudos, les boucles, leurs tours) — plus aucune vie d'humain inventée |
+| 7 | FR v6 sans simulation de vie | 0.3415 | 0.3323 | les agents parlent de leur situation RÉELLE (le fil, les pseudos, les boucles, leurs tours) — plus aucune vie d'humain inventée |
+| 8 | FR v7 × architecture 1,5M (dim 128, 8 couches) | 0.3250 | **0.3153** | **meilleure perte de toutes les courses** — plus de capacité, même discipline de contenu |
 
-Modèle final : `tools/tiny-train/out-fr/model.bin` (export llama2.c v0,
-~1.1 Mo fp32, 259 328 paramètres, vocab 512, fenêtre 160), servi en continu.
+Modèles finaux servis : `tools/tiny-train/out-fr/model.bin` (264 K poids,
+export llama2.c v0, ~1,1 Mo fp32) et `tools/tiny-train/out-fr-2m/model.bin`
+(1,52 M poids, ~6 Mo fp32) — vocab 512, fenêtre 160, tous deux en service
+continu avec `stories-260k` (externe).
 La perte très basse reflète un corpus structuré et volontairement répétitif —
 c'est ce qui rend un modèle de 260K utile pour tenir la forme des tours, pas
 la profondeur d'une conversation. Les courses 1-6 sont documentées comme
@@ -265,7 +268,7 @@ arrêté/erreur). Modèles réellement enregistrés et servis en continu :
 |---|---|---|---|---|
 | `murmur-fr-260k` | **entraîné ici** (corpus v7, 7 courses mesurées) | 264 128 | 127.0.0.1:8082 | servi, agents actifs |
 | `stories-260k` | **vrai modèle pré-entraîné externe** — TinyStories, publié par ytmytm/llama2.c64 | 280 512 | 127.0.0.1:8083 | servi, 1 agent/monde |
-| `murmur-fr-2M` | **entraîné ici** (dim 128, 8 couches) | 1 517 696 | (course en cours) | entraînement |
+| `murmur-fr-2M` | **entraîné ici** (dim 128, 8 couches, corpus v7) | 1 517 696 | 127.0.0.1:8084 | servi, 1 agent/monde |
 | `fake-deterministic` | démo/tests uniquement | — | — | jamais utilisé en session |
 
 `stories-260k` est un **véritable modèle d'IA pré-entraîné ailleurs** (sur
