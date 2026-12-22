@@ -22,6 +22,7 @@ Endpoints :
 import argparse
 import json
 import math
+import os
 import re
 import struct
 import sys
@@ -416,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
         max_new = min(int(req.get("max_tokens", 64)), m.seq_len - 8)
         temperature = float(req.get("temperature", 0.8))
         top_p = float(req.get("top_p", 0.9))
-        seed = int(req.get("seed", int(time.time()) % 2**31))
+        seed = int(req.get("seed", int.from_bytes(os.urandom(4), "little")))
         text, ids = self._prompt_ids(req, is_chat)
         ids = ids[-(m.seq_len - max_new - 2):]
         out_ids, dt = generate(m, self.tokenizer, ids, max_new, temperature, top_p, seed)

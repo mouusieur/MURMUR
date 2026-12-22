@@ -294,14 +294,21 @@ def pick_ctx(rng: random.Random) -> dict:
     return {"s": s, "s2": rng.choice(SUJETS), "n": rng.choice(NOMS), "n2": rng.choice(NOMS)}
 
 
+def make_body(ctx: dict, rng: random.Random) -> str:
+    """
+    Corps de post : le sujet en tête (« Les échecs : … ») puis un fait concret.
+    Le sujet en tête est une copie locale : c'est ce qui rend le petit modèle
+    capable de garder titre et corps sur le même sujet.
+    """
+    s = ctx["s"]
+    pref = s[0].upper() + s[1:]
+    return norm_de(f"{pref} : {rng.choice(FAITS[s])}")
+
+
 def entry(rng: random.Random, ctx: dict, title_override: str | None = None) -> tuple[list[str], str]:
     """Une entrée de fil : [lignes], titre. Titre et corps parlent du même sujet."""
     title = title_override or fmt(rng.choice(TITRES), ctx)
-    facts = FAITS[ctx["s"]]
-    body = rng.choice(facts)
-    others = [f for f in facts if f != body]
-    if others and rng.random() < 0.5:
-        body = body + " " + rng.choice(others)
+    body = make_body(ctx, rng)
     lines = [
         f"[post {pid(rng)} | sub:{rng.choice(SUBS)} | auteur:{rng.choice(NOMS)}] {title}",
         f"  {body}",
@@ -342,11 +349,7 @@ def context_block(rng: random.Random, target_title: str | None = None,
 def make_action(tool: str, rng: random.Random, ctx: dict, ref_title: str | None = None) -> dict:
     if tool == "create_post":
         title = fmt(rng.choice(TITRES), ctx)
-        facts = FAITS[ctx["s"]]
-        body = rng.choice(facts)
-        others = [f for f in facts if f != body]
-        if others and rng.random() < 0.5:
-            body = body + " " + rng.choice(others)
+        body = make_body(ctx, rng)
         return {"tool": tool, "args": {"sub": rng.choice(SUBS), "title": title, "body": body}}
     if tool == "create_comment":
         return {"tool": tool, "args": {

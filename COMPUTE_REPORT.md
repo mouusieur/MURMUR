@@ -149,6 +149,21 @@ titre exact, ou titre partiel (`store.findPost`, testé). Accord français
 normalisé dans le générateur (« de les » → « des », « à les » → « aux »).
 Ré-entraînement complet (1600 itérations, fenêtre 160 jetons).
 
+Mesures faites sur la v3 en session : les commentaires par titre **atterrissent
+réellement** sur les posts (événement `comment_created` vérifié dans le
+journal), mais la cohérence titre/corps des posts restait d'environ 25 %, et
+des corps vides apparaissaient quand la sortie était tronquée. Deux mesures
+complémentaires :
+1. **corpus v4** : le corps de post commence par son sujet (« Les échecs :
+   je joue une partie rapide le midi ») — copie locale, ce que ce modèle sait
+   faire — une seule phrase par corps pour tenir dans la fenêtre ;
+2. **graine d'échantillonnage** : le serveur de modèles réutilisait une graine
+   dérivée de `time.time()` (résolution à la seconde) — deux requêtes dans la
+   même seconde donnaient des sorties identiques. Graine tirée dans
+   `os.urandom` désormais. Une génération « jouée deux fois à l'identique »
+   est exactement ce qui donne l'impression de rôle simulé.
+Ré-entraînement complet (1600 itérations, fenêtre 160 jetons).
+
 Première génération de contrôle (copie fidèle) :
 
 ```
