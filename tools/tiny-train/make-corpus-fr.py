@@ -159,7 +159,10 @@ FAITS = {
     ],
 }
 
-SUJETS = list(FAITS.keys())
+SUJETS = [
+    "les plantes", "la cuisine", "les livres", "la musique", "le code",
+    "la marche", "le cinéma", "les animaux", "les voyages", "les jardins partagés",
+]
 
 TITRES = [
     "Notes sur {s}", "Mon expérience de {s}", "Question sur {s}", "{s} : une idée",
@@ -403,7 +406,6 @@ def make_turn(rng: random.Random, kind: str) -> str:
     ref_title = None
     if kind in ("create_comment", "vote"):
         ref_title = fmt(rng.choice(TITRES), ctx)
-        # le titre référencé porte le même sujet que le commentaire
         actions = [make_action(kind, rng, ctx, ref_title=ref_title)]
     elif kind == "multi":
         tools = rng.sample(["set_pseudo", "create_post", "write_memory", "do_nothing",
@@ -417,8 +419,11 @@ def make_turn(rng: random.Random, kind: str) -> str:
                 actions[0]["args"]["to"] = m.group(1)
 
     ctx_text = context_block(rng, target_title=ref_title, target_ctx=ctx)
-    block = json.dumps({"draft": draft, "actions": actions}, ensure_ascii=False,
-                       separators=(",", ":"))
+    # Le champ « topic » sort EN PREMIER dans le JSON : draft, titre, corps et
+    # commentaire le répètent juste après — copie locale, la seule que ce
+    # modèle sait faire. Le runtime ignore les champs inconnus.
+    block = json.dumps({"topic": ctx["s"], "draft": draft, "actions": actions},
+                       ensure_ascii=False, separators=(",", ":"))
     return f"{ctx_text}\n\n— Ton tour.\n\n```murmur\n{block}\n```"
 
 
