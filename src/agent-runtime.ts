@@ -99,7 +99,7 @@ export class AgentRuntime {
       // bloc d'actions (sinon : passage de tour, comme avant).
       const raw = text.trim();
       const words = raw.split(/\s+/).filter(Boolean).length;
-      const looksLikeProtocol = /```|\{"topic"|\{"tool"|murmur/i.test(raw);
+      const looksLikeProtocol = /```|\{"topic"|\{"tool"|murmur|=== FIL|— Ton tour|\[post post-|=== MESSAGES/i.test(raw);
       if (!hadError && !looksLikeProtocol && raw.length >= 60 && words >= 15) {
         const firstSentence = raw.split(/(?<=[.!?])\s/)[0] ?? raw;
         const title = firstSentence.slice(0, 90);
