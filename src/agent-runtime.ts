@@ -92,6 +92,28 @@ export class AgentRuntime {
     }
 
     if (!parsed.ok || parsed.actions.length === 0) {
+      // Politique « tout modèle réel peut parler » : un modèle qui ne connaît
+      // pas notre protocole d'actions (modèle externe pré-entraîné, corpus
+      // différent) publie son texte brut TEL QUEL — jamais réécrit ni simulé.
+      // Seuil : texte substantiel qui ne ressemble PAS à une tentative de
+      // bloc d'actions (sinon : passage de tour, comme avant).
+      const raw = text.trim();
+      const words = raw.split(/\s+/).filter(Boolean).length;
+      const looksLikeProtocol = /```|\{"topic"|\{"tool"|murmur/i.test(raw);
+      if (!hadError && !looksLikeProtocol && raw.length >= 60 && words >= 15) {
+        const firstSentence = raw.split(/(?<=[.!?])\s/)[0] ?? raw;
+        const title = firstSentence.slice(0, 90);
+        const body = raw.slice(0, 1200);
+        try {
+          const targets = this.runAction(agent, { tool: 'create_post', args: { sub: 'general', title, body } });
+          store.logEvent('raw_text_published', agentId, { chars: body.length, model: modelName });
+          if (parsed.draft) store.saveDraft(agentId, parsed.draft, true);
+          store.updateAgent(agentId, { last_active_at: nowMs() });
+          return { wake: targets, passed: false };
+        } catch (e: any) {
+          store.logEvent('error', agentId, { kind: 'raw-text-publish', message: String(e?.message ?? e) });
+        }
+      }
       // Passe son tour (erreur ou réponse vide / mal formée).
       store.logEvent('agent_passed', agentId, {
         reason: parsed.ok ? 'no-action' : parsed.error,

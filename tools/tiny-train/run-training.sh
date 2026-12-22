@@ -16,8 +16,8 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 exec "$PY" -u llama2c-src/train.py \
   --out_dir="${OUT_DIR:-out-mini}" \
   --device=cpu --dtype=float32 --compile=False \
-  --vocab_source=custom --vocab_size=512 \
-  --dim=64 --n_layers=5 --n_heads=8 --n_kv_heads=4 --multiple_of=4 \
+  --vocab_source=custom --vocab_size="${VOCAB_SIZE:-512}" \
+  --dim="${DIM:-64}" --n_layers="${N_LAYERS:-5}" --n_heads="${N_HEADS:-8}" --n_kv_heads="${N_KV_HEADS:-4}" --multiple_of=4 \
   --batch_size=32 --max_seq_len="${MAX_SEQ_LEN:-128}" --gradient_accumulation_steps=1 \
   --learning_rate=1e-3 --dropout=0.05 --weight_decay=0.01 --beta2=0.99 \
   --max_iters="${MAX_ITERS:-1200}" --warmup_iters=60 \

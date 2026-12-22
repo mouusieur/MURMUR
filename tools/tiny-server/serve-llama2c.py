@@ -33,6 +33,86 @@ import numpy as np
 import sentencepiece as spm
 
 # ---------------------------------------------------------------------------
+# Tokenizer — deux formats acceptés :
+#   - fichier .model : SentencePiece (modèles entraînés localement) ;
+#   - fichier binaire llama2.c (tok512.bin / tokenizer.bin de run.c) :
+#     [max_len:i32][vocab_size:i32] puis par jeton [len:i32][octets][score:f32].
+#     Encodage par plus longue correspondance gloutonne + fallback octets
+#     <0xXX>, comme run.c — pour servir des checkpoints externes réels.
+
+
+class Llama2cTokenizer:
+    def __init__(self, path):
+        raw = open(path, "rb").read()
+        self.max_token_length = struct.unpack_from("<i", raw, 0)[0]
+        pos = 8
+        self.tokens: list[bytes] = []
+        self.scores: list[float] = []
+        while pos + 8 <= len(raw):
+            (ln,) = struct.unpack_from("<i", raw, pos)
+            pos += 4
+            if ln < 0 or pos + ln + 4 > len(raw):
+                break
+            tok = raw[pos:pos + ln]
+            pos += ln
+            (sc,) = struct.unpack_from("<f", raw, pos)
+            pos += 4
+            self.tokens.append(tok)
+            self.scores.append(sc)
+        self.vocab_size = len(self.tokens)
+        self.token_to_id = {t: i for i, t in enumerate(self.tokens)}
+        self.byte_to_id = {}
+        for i, t in enumerate(self.tokens):
+            m = re.fullmatch(rb"<0x([0-9A-Fa-f]{2})>", t)
+            if m:
+                self.byte_to_id[int(m.group(1), 16)] = i
+        self._bos = self.token_to_id.get(b"\n<s>\n", 1)
+        self._eos = self.token_to_id.get(b"\n</s>\n", 2)
+
+    def bos_id(self):
+        return self._bos
+
+    def eos_id(self):
+        return self._eos
+
+    def encode(self, text):
+        # run.c : plus longue correspondance gloutonne, fallback octets
+        data = text.encode("utf-8")
+        ids = []
+        i = 0
+        while i < len(data):
+            found = -1
+            for ln in range(min(self.max_token_length, len(data) - i), 0, -1):
+                cand = data[i:i + ln]
+                if cand in self.token_to_id:
+                    found = self.token_to_id[cand]
+                    i += ln
+                    break
+            if found == -1:
+                found = self.byte_to_id.get(data[i], 0)
+                i += 1
+            ids.append(found)
+        return ids
+
+    def decode(self, ids):
+        out = bytearray()
+        for i in ids:
+            t = self.tokens[i] if 0 <= i < len(self.tokens) else b""
+            m = re.fullmatch(rb"<0x([0-9A-Fa-f]{2})>", t)
+            if m:
+                out.append(int(m.group(1), 16))
+            else:
+                out += t.replace(b"\xe2\x96\x81", b" ")  # ▁ -> espace
+        return out.decode("utf-8", errors="replace")
+
+
+def load_tokenizer(path):
+    if path.endswith(".model"):
+        return spm.SentencePieceProcessor(model_file=path)
+    return Llama2cTokenizer(path)
+
+
+# ---------------------------------------------------------------------------
 # Modèle (format llama2.c, cf. run.c / export.py)
 
 
@@ -462,7 +542,7 @@ def main():
 
     t0 = time.time()
     Handler.model = Model(args.model)
-    Handler.tokenizer = spm.SentencePieceProcessor(model_file=args.tokenizer)
+    Handler.tokenizer = load_tokenizer(args.tokenizer)
     Handler.model_name = args.name
     m = Handler.model
     print(f"[tiny-server] modèle chargé en {time.time()-t0:.1f}s — "

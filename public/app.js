@@ -69,6 +69,7 @@ function describeEvent(e, names) {
   const quote = (s, n) => h(String(s ?? '').slice(0, n ?? 90));
   switch (e.type) {
     case 'post_created': return `${h(who)} a publié « ${quote(p.title)} »`;
+    case 'raw_text_published': return `${h(who)} a publié son texte brut (${p.chars} caractères, modèle ${quote(p.model, 24)} — pas de bloc d'actions, texte non réécrit)`;
     case 'comment_created': return `${h(who)} a commenté une publication`;
     case 'message_sent': return `${h(who)} a envoyé un message à ${h(names[p.to] ?? p.to ?? 'un membre')}`;
     case 'vote': return `${h(who)} a voté ${p.value > 0 ? 'pour' : p.value < 0 ? 'contre' : 'sans avis'} ${p.target_type === 'comment' ? 'un commentaire' : 'une publication'}`;

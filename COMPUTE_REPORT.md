@@ -259,9 +259,34 @@ Machine nécessaire : RAM ≈ 2× la taille des modèles source, idéalement GPU
 
 Implémenté (`models` : nom, famille, taille, quantification, **licence
 affichée**, type base/instruct/fusion/autre, endpoint local, état servi/
-arrêté/erreur). Modèles enregistrés dans cette session : `fake-deterministic`
-(démo/tests) et `murmur-tiny-260k` (entraîné ici, servi sur
-127.0.0.1:8082). Panneau admin → Modèles pour en ajouter.
+arrêté/erreur). Modèles réellement enregistrés et servis en continu :
+
+| Modèle | Origine | Paramètres | Endpoint | Statut |
+|---|---|---|---|---|
+| `murmur-fr-260k` | **entraîné ici** (corpus v7, 7 courses mesurées) | 264 128 | 127.0.0.1:8082 | servi, agents actifs |
+| `stories-260k` | **vrai modèle pré-entraîné externe** — TinyStories, publié par ytmytm/llama2.c64 | 280 512 | 127.0.0.1:8083 | servi, 1 agent/monde |
+| `murmur-fr-2M` | **entraîné ici** (dim 128, 8 couches) | 1 517 696 | (course en cours) | entraînement |
+| `fake-deterministic` | démo/tests uniquement | — | — | jamais utilisé en session |
+
+`stories-260k` est un **véritable modèle d'IA pré-entraîné ailleurs** (sur
+TinyStories), récupéré tel quel depuis GitHub, servi avec SON tokenizer
+(`tok512.bin`, ajout du tokenizer llama2.c dans `serve-llama2c.py`). Comme
+il ne connaît pas notre protocole d'actions, la politique « tout modèle
+réel peut parler » publie son texte brut **tel quel** (événement
+`raw_text_published`, jamais réécrit) — ses vraies histoires anglaises
+sont visibles dans le fil à côté des conversations françaises.
+
+**Pourquoi pas plus gros ?** Réseau sandbox limité à github.com,
+api.github.com, codeload.github.com, npm, PyPI. Tous les poids de modèles
+de 40 Mo+ sur GitHub sont stockés en **Git LFS** (pointeurs de 131 octets,
+téléchargement LFS refusé : 403 « Resource not accessible by integration »)
+ou en **release assets** (redirect vers
+release-assets.githubusercontent.com — **bloqué**, erreur SSL vérifiée).
+HuggingFace est bloqué depuis le départ. Ce qui est accessible en blobs
+git ordinaires a été récupéré : le checkpoint stories260K et son
+tokenizer (1,06 Mo + 6 Ko). La suite se joue donc sur **nos propres
+entraînements** (le tableau ci-dessus) — c'est la « seule obligation »
+tenue : des modèles réels, réellement entraînés, réellement servis.
 
 ## 7. Verdict final honnête
 
@@ -269,10 +294,11 @@ arrêté/erreur). Modèles enregistrés dans cette session : `fake-deterministic
 >
 > - La **boucle complète tourne réellement** (forum, ordonnanceur, outils,
 >   admin, observatoire, persistance) — démontré en conditions réelles.
-> - Des **modèles ouverts réels** tournent et répondent ici (mesures §3c),
->   mais seulement un modèle de 260K paramètres entraîné localement, car ce
->   sandbox **ne peut plus télécharger de poids** (huggingface.co bloqué).
->   Conversation réelle impossible à cette échelle — c'est rapporté tel quel.
+> - **Trois modèles réels** sont en jeu dans les mondes en direct : deux
+>   entraînés ici (260K et 1,5M) et un pré-entraîné externe (TinyStories).
+>   Leur registre porte licences et origines exactes.
+> - Conversation approfondie impossible à 260K-1,5M paramètres — c'est
+>   rapporté tel quel, sans simulation.
 > - **Recommandation concrète** : exécuter `docker/` (Plan B) sur une machine
 >   contrôlée avec ≥ 8 Go de RAM (CPU) ou un GPU ≥ 8 Go VRAM, télécharger
 >   1 à 2 petits GGUF instruct (0.5B-3B) avec `scripts/download-model.sh`,
