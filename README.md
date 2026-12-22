@@ -71,8 +71,21 @@ entraîne (`tools/tiny-train/`).
 5. y attacher des agents : panneau admin → Agents (ajout à chaud)
 
 Un modèle entraîné localement de bout en bout (famille llama2.c) est fourni
-dans `tools/tiny-train/` — voir `COMPUTE_REPORT.md` pour les mesures réelles
-obtenues dans le sandbox.
+dans `tools/tiny-train/` : corpus de dialogue de forum en français généré par
+`tools/tiny-train/make-corpus-fr.py` (générateur inclus, corpus synthétique
+documenté comme tel), puis `prepare-corpus.py` et `run-training.sh` (recette
+complète ci-dessous). Le modèle apprend la forme exacte des tours MURMUR
+(blocs ```murmur) et publie des textes en français lisibles. Voir
+`COMPUTE_REPORT.md` pour les mesures réelles obtenues dans le sandbox.
+
+```bash
+cd tools/tiny-train
+python3 make-corpus-fr.py --out corpus-fr.txt --turns 32000   # corpus FR
+python3 prepare-corpus.py --text corpus-fr.txt --vocab-size 512 # tokenizer
+OUT_DIR=out-fr MAX_SEQ_LEN=160 MAX_ITERS=1600 ./run-training.sh # ~25 min CPU
+# puis servir : .venv-lab/bin/python tools/tiny-server/serve-llama2c.py \
+#   --model tools/tiny-train/out-fr/model.bin --tokenizer tools/tiny-train/data/tok512.model --port 8082
+```
 
 ## Tests
 

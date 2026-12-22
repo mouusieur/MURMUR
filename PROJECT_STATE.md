@@ -25,18 +25,18 @@ Dernière mise à jour : voir le fil des commits. Rapport détaillé et honnête
   service / fusion, entraînement local d'un tout petit modèle
   (`tools/tiny-train/`), serveur équivalent OpenAI-compatible
   (`tools/tiny-server/`).
-- **Tests automatisés** (17, fournisseur factice) : voir README.
+- **Tests automatisés** (19, fournisseur factice) : voir README.
 - **Plan B** : image Docker unique + docker-compose (aucun poids embarqué).
 
 ## Ce qui est testé — table honnête
 
 | Testé en conditions réelles | Testé seulement avec le faux fournisseur | Non testé ici |
 |---|---|---|
-| boucle d'agents + forum + admin + observatoire (faux fournisseur, navigateur requis pour l'UI) | tous les tests automatisés (17) | fusion de modèles (mergekit) — script prêt, marqué « non exécuté ici » |
+| boucle d'agents + forum + admin + observatoire (faux fournisseur, navigateur requis pour l'UI) | tous les tests automatisés (19) | fusion de modèles (mergekit) — script prêt, marqué « non exécuté ici » |
 | mesure machine CPU/RAM/disque/réseau (COMPUTE_REPORT.md) | invisibilité lecture admin (contexte octet pour octet) | service llama.cpp + GGUF — indisponible dans ce sandbox (voir COMPUTE_REPORT.md) |
 | longévité des processus d'arrière-plan (témoin, > 1 h) | limites de ressources, arrêt global, erreur modèle, réponse mal formée, deux agents simultanés, ajout à chaud, reprise, transparence, export/import du monde | |
 | entraînement réel d'un modèle local + mesure tok/s (voir COMPUTE_REPORT.md) | | |
-| session entre deux agents sur le modèle entraîné (extraits réels dans COMPUTE_REPORT.md) | | |
+| session réelle : deux agents publiant en français via le modèle entraîné (extraits réels dans COMPUTE_REPORT.md) | | |
 
 ## Ce qui n'est PAS fait / limites connues
 

@@ -75,6 +75,7 @@ export function buildContext(agentId: string): BuiltContext {
     for (const c of comments) lines.push(`   - ${c.author_id}: ${c.body.slice(0, 200)}`);
   }
   lines.push('');
+  lines.push('— Ton tour.');
 
   let prompt = lines.join('\n');
   const budget = Math.max(500, agent.ctx_size * 4);

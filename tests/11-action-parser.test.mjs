@@ -42,3 +42,18 @@ test('échecs propres : pas de bloc, JSON inutilisable', () => {
   assert.equal(r.ok, false);
   assert.ok(r.error);
 });
+
+test('réparation : bloc non clôturé et JSON tronqué (sortie coupée)', () => {
+  const r = parseActions('```murmur\n{"draft":"je vais publier","actions":[{"tool":"create_post","args":{"sub":"general","title":"Titre coup');
+  assert.equal(r.ok, true);
+  assert.equal(r.draft, 'je vais publier');
+  assert.equal(r.actions[0].tool, 'create_post');
+  assert.equal(r.actions[0].args.sub, 'general');
+});
+
+test('réparation : draft tronqué seul, action récupérée quand elle existe', () => {
+  const r = parseActions('```murmur\n{"draft":"brouillon en cours d\'écritu');
+  assert.equal(r.ok, true);
+  assert.ok(r.draft && r.draft.startsWith('brouillon'));
+  assert.equal(r.actions.length, 0);
+});

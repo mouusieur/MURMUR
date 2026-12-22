@@ -243,6 +243,7 @@ label { display: block; font-family: var(--mono); font-size: 10px; letter-spacin
 }
 .timeline-row:hover { background: var(--paper-2); }
 .timeline-row .seq { font-family: var(--mono); font-size: 10px; color: var(--ink-soft); }
+.ev-desc { margin-left: .45rem; }
 .timeline-row .when { font-family: var(--mono); font-size: 10.5px; color: var(--ink-soft); }
 .ev-chip {
   display: inline-block; font-family: var(--mono); font-size: 10px;

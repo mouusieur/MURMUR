@@ -17,10 +17,10 @@ export interface ParseResult {
   error?: string;
 }
 
-const FENCE = /```(?:murmur|json|)?\s*([\s\S]*?)```/i;
+const FENCE = /```(?:murmur|json|)?\s*([\s\S]*?)(?:```|$)/i;
 
 function extractBlock(text: string): string | null {
-  // 1) fenced block
+  // 1) fenced block (le bloc peut être tronqué : pas de clôture)
   const fm = text.match(FENCE);
   if (fm) return fm[1].trim();
   // 2) fallback: first balanced {...} or [...]
@@ -51,6 +51,34 @@ function extractJsonSubstring(text: string): string | null {
     }
   }
   return null;
+}
+
+/**
+ * Complète un JSON tronqué (sortie coupée par max_tokens) : ferme la chaîne
+ * ouverte, supprime le membre en cours de frappe, puis ferme les accolades.
+ */
+function completeTruncated(s: string): string {
+  let t = s;
+  let inStr = false;
+  let esc = false;
+  const stack: string[] = [];
+  for (const c of t) {
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === '{') stack.push('}');
+    else if (c === '[') stack.push(']');
+    else if (c === '}' || c === ']') stack.pop();
+  }
+  if (inStr) t += '"';
+  // membre en cours de frappe en fin de chaîne : on le retire
+  t = t.replace(/,\s*"[^"]*"\s*:\s*"[^"]*"?\s*$/, '');
+  t = t.replace(/,\s*"[^"]*"\s*:\s*$/, '');
+  t = t.replace(/,\s*"[^"]*"$/, '');
+  t = t.replace(/[,:]\s*$/, '');
+  return t + stack.reverse().join('');
 }
 
 function repair(s: string): string {
@@ -108,6 +136,8 @@ function convertSingleQuotes(src: string): string {
 function safeParse(s: string): unknown | undefined {
   try { return JSON.parse(s); } catch { /* ignore */ }
   try { return JSON.parse(repair(s)); } catch { /* ignore */ }
+  try { return JSON.parse(completeTruncated(repair(s))); } catch { /* ignore */ }
+  try { return JSON.parse(completeTruncated(s)); } catch { /* ignore */ }
   return undefined;
 }
 

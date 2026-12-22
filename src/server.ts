@@ -453,6 +453,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         if (b.temperature !== undefined) fields.temperature = Number(b.temperature);
         if (b.ctx_size !== undefined) fields.ctx_size = Number(b.ctx_size);
         if (b.max_tokens !== undefined) fields.max_tokens = Number(b.max_tokens);
+        if (b.model_id !== undefined) {
+          const m = store.getModel(String(b.model_id));
+          if (!m) { sendError(res, 400, 'modèle inconnu'); return true; }
+          fields.model_id = m.id;
+        }
         store.updateAgent(id, fields as any);
         store.logEvent('agent_config_changed', 'admin-human', { agent: id, fields });
         sendJson(res, 200, { ok: true }); return true;

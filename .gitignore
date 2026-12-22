@@ -13,3 +13,4 @@ tools/tiny-train/data/
 tools/tiny-train/out*/
 tools/tiny-train/configurator.py
 tools/llama.cpp/
+tools/tiny-train/corpus-fr.txt

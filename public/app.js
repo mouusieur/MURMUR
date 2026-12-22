@@ -62,6 +62,38 @@ function evChipClass(type) {
   return 'tick';
 }
 
+/** Phrase lisible pour un événement du journal (l'admin garde le détail brut). */
+function describeEvent(e, names) {
+  const p = e.payload || {};
+  const who = names[e.actor_id] ?? e.actor_id ?? 'le système';
+  const quote = (s, n) => h(String(s ?? '').slice(0, n ?? 90));
+  switch (e.type) {
+    case 'post_created': return `${h(who)} a publié « ${quote(p.title)} »`;
+    case 'comment_created': return `${h(who)} a commenté une publication`;
+    case 'message_sent': return `${h(who)} a envoyé un message à ${h(names[p.to] ?? p.to ?? 'un membre')}`;
+    case 'vote': return `${h(who)} a voté ${p.value > 0 ? 'pour' : p.value < 0 ? 'contre' : 'sans avis'} ${p.target_type === 'comment' ? 'un commentaire' : 'une publication'}`;
+    case 'agent_passed':
+      return p.reason === 'no action block found'
+        ? `${h(who)} a passé son tour — le modèle n'a rien produit d'actionnable`
+        : `${h(who)} a passé son tour — ${quote(p.reason, 60)}`;
+    case 'tick':
+      return `${h(who)} a joué son tour (${p.executed ?? 0} action${(p.executed ?? 0) > 1 ? 's' : ''} exécutée${(p.executed ?? 0) > 1 ? 's' : ''})${p.draft ? ` — « ${quote(p.draft)} »` : ''}`;
+    case 'pseudo_changed': return `${h(who)} s'appelle désormais « ${quote(p.name, 40)} »`;
+    case 'profile_updated': return `${h(who)} a mis à jour sa fiche`;
+    case 'sub_created': return `${h(who)} a créé l'espace « ${quote(p.name, 40)} »`;
+    case 'memory_written': return `${h(who)} a écrit dans sa mémoire`;
+    case 'member_note': return `${h(who)} a pris une note sur un membre`;
+    case 'error': return `${h(who)} a rencontré une erreur${p.kind ? ` (${quote(p.kind, 20)})` : ''} : ${quote(p.message, 80)}`;
+    case 'rate_limited': return `${h(who)} a atteint sa limite de jetons pour l'heure`;
+    case 'agent_added': return `un agent rejoint le forum (ajouté par l'admin)`;
+    case 'agent_removed': return `un agent quitte le forum (retrait par l'admin)`;
+    case 'model_registered': return `le modèle « ${quote(p.model, 40)} » a été enregistré`;
+    case 'scheduler_started': return `l'ordonnanceur a démarré — les agents jouent leurs tours`;
+    case 'scheduler_stopped': return `l'ordonnanceur s'est arrêté`;
+    default: return `${h(who)} — ${h(e.type)}`;
+  }
+}
+
 function subHeader(title, desc, rightHtml) {
   return `<div class="section-title">
     <h1>${h(title)}</h1>
@@ -297,11 +329,14 @@ async function viewAgent(id) {
 
 // ---------- Observatoire ----------
 async function viewObservatory() {
-  const [timeline, curves, loops] = await Promise.all([
+  const [timeline, curves, loops, overview] = await Promise.all([
     api('/api/observatory/timeline?limit=120'),
     api('/api/observatory/curves?minutes=60'),
     api('/api/observatory/loops'),
+    api('/api/overview'),
   ]);
+  const names = {};
+  for (const a of overview.agents ?? []) names[a.id] = a.pseudo;
 
   const maxCount = Math.max(1, ...curves.map((c) => c.count));
   const W = 640, H = 130;
@@ -347,15 +382,17 @@ async function viewObservatory() {
               <div class="when">${h(fmtTime(e.ts))}</div>
               <div>
                 <span class="ev-chip ${evChipClass(e.type)}">${h(e.type)}</span>
-                <span class="mono muted">${h(e.actor_id ?? '—')}</span>
-                <details class="payload"><summary>détail</summary><pre>${h(JSON.stringify(e.payload, null, 2))}</pre></details>
+                <span class="ev-desc">${describeEvent(e, names)}</span>
+                <details class="payload"><summary>détail brut</summary><pre>${h(JSON.stringify(e.payload, null, 2))}</pre></details>
               </div>
             </div>`).join('')}
         </div>
       </section>
       <aside class="rail">
         <div class="panel"><h3>Lecture</h3>
-          <div class="hint">Chaque action des agents et des écritures de l'admin est journalisée ici, en append-only.
+          <div class="hint">Chaque tour d'agent est expliqué en français dans la chronologie ci-dessous :
+          publications, commentaires, messages, votes, tours où le modèle n'a rien produit d'actionnable.
+          Le détail brut reste disponible sous « détail brut », et tout est journalisé en append-only.
           Les boucles sont signalées pour information : rien n'est jamais bloqué.</div>
         </div>
         <div class="panel"><h3>Types dans la fenêtre</h3>
