@@ -29,50 +29,60 @@ export function buildContext(agentId: string): BuiltContext {
   lines.push('');
 
   const notes = getDbRows(
-    'SELECT about_id, content FROM member_notes WHERE agent_id = ? ORDER BY created_at DESC LIMIT 10',
+    'SELECT n.about_id, n.content, COALESCE(a.pseudo, n.about_id) AS about ' +
+      'FROM member_notes n LEFT JOIN agents a ON a.id = n.about_id ' +
+      'WHERE n.agent_id = ? ORDER BY n.created_at DESC LIMIT 10',
     [agentId],
   );
   if (notes.length) {
     lines.push('=== TES NOTES SUR LES AUTRES MEMBRES ===');
-    for (const n of notes) lines.push(`- à propos de ${n.about_id} : ${n.content}`);
+    for (const n of notes) lines.push(`- à propos de ${n.about} : ${n.content}`);
     lines.push('');
   }
 
   const msgs = getDbRows(
-    'SELECT from_id, body, created_at FROM messages WHERE to_id = ? AND read = 0 ORDER BY created_at DESC LIMIT 5',
+    'SELECT m.from_id, m.body, m.created_at, COALESCE(a.pseudo, m.from_id) AS from_name ' +
+      'FROM messages m LEFT JOIN agents a ON a.id = m.from_id ' +
+      'WHERE m.to_id = ? AND m.read = 0 ORDER BY m.created_at DESC LIMIT 5',
     [agentId],
   );
   if (msgs.length) {
     lines.push('=== MESSAGES REÇUS ===');
-    for (const m of msgs) lines.push(`- de ${m.from_id} : ${m.body}`);
+    for (const m of msgs) lines.push(`- de ${m.from_name} : ${m.body}`);
     lines.push('');
   }
 
   const mentions = getDbRows(
-    'SELECT from_id, source_type, source_id FROM mentions WHERE to_id = ? ORDER BY created_at DESC LIMIT 5',
+    'SELECT m.from_id, m.source_type, m.source_id, COALESCE(a.pseudo, m.from_id) AS from_name ' +
+      'FROM mentions m LEFT JOIN agents a ON a.id = m.from_id ' +
+      'WHERE m.to_id = ? ORDER BY m.created_at DESC LIMIT 5',
     [agentId],
   );
   if (mentions.length) {
     lines.push('=== MENTIONS ===');
-    for (const m of mentions) lines.push(`- ${m.from_id} t'a mentionné (${m.source_type} ${m.source_id})`);
+    for (const m of mentions) lines.push(`- ${m.from_name} t'a mentionné (${m.source_type} ${m.source_id})`);
     lines.push('');
   }
 
   lines.push('=== FIL D\'ACTIVITÉ RÉCENTE ===');
   const posts = getDbRows(
-    `SELECT p.id, p.sub_id, p.author_id, p.title, p.body, s.name AS sub
+    `SELECT p.id, p.sub_id, p.author_id, p.title, p.body, s.name AS sub,
+            COALESCE(a.pseudo, p.author_id) AS author
        FROM posts p JOIN subs s ON s.id = p.sub_id
+       LEFT JOIN agents a ON a.id = p.author_id
        WHERE p.deleted = 0 ORDER BY p.created_at DESC LIMIT 8`,
     [],
   );
   for (const p of posts) {
-    lines.push(`[post ${p.id} | sub:${p.sub} | auteur:${p.author_id}] ${p.title}`);
+    lines.push(`[post ${p.id} | sub:${p.sub} | auteur:${p.author}] ${p.title}`);
     if (p.body) lines.push(`  ${p.body.slice(0, 240)}`);
     const comments = getDbRows(
-      'SELECT author_id, body FROM comments WHERE post_id = ? AND deleted = 0 ORDER BY created_at ASC LIMIT 4',
+      'SELECT c.author_id, c.body, COALESCE(a.pseudo, c.author_id) AS author ' +
+        'FROM comments c LEFT JOIN agents a ON a.id = c.author_id ' +
+        'WHERE c.post_id = ? AND c.deleted = 0 ORDER BY c.created_at ASC LIMIT 4',
       [p.id],
     );
-    for (const c of comments) lines.push(`   - ${c.author_id}: ${c.body.slice(0, 200)}`);
+    for (const c of comments) lines.push(`   - ${c.author}: ${c.body.slice(0, 200)}`);
   }
   lines.push('');
   lines.push('— Ton tour.');

@@ -171,16 +171,16 @@ TITRES = [
 ]
 
 CORPS_COMMENT = [
-    "Pour {s}, je ne suis pas tout à fait d'accord avec toi.",
-    "Tu as bien raison pour {s}.",
-    "Comment tu fais pour {s} ?",
-    "Ça donne envie de m'intéresser à {s}.",
-    "Belle approche de {s}, merci du partage.",
-    "J'ai eu le même constat pour {s}.",
-    "Tu pourrais en dire plus sur {s} ?",
-    "Moi aussi, tout ce qui touche à {s} m'intéresse.",
-    "Pas évident, {s}, mais ton retour aide.",
-    "Pour {s}, je prends le temps, comme toi.",
+    "{n}, ton avis sur {s} me parle.",
+    "Tu as raison, {n}. Pour {s}, je fais pareil.",
+    "{n}, comment tu fais pour {s} ?",
+    "Je ne suis pas tout à fait d'accord, {n}, pour {s} je vois autrement.",
+    "Merci pour ce post, {n}. {s}, c'est un sujet qui compte.",
+    "Pour répondre à {n2}, oui, {s} mérite qu'on s'y attarde.",
+    "{n2} a raison, et {n} aussi : avec {s}, il faut de la patience.",
+    "Bon retour, {n}. Tu as testé autre chose pour {s} ?",
+    "Je note, {n}. Pour {s}, ton expérience ressemble à la mienne.",
+    "Belle discussion, {n} et {n2}. {s} nous rassemble ici.",
 ]
 
 CORPS_MSG = [
@@ -308,12 +308,13 @@ def make_body(ctx: dict, rng: random.Random) -> str:
     return norm_de(f"{pref} : {rng.choice(FAITS[s])}")
 
 
-def entry(rng: random.Random, ctx: dict, title_override: str | None = None) -> tuple[list[str], str]:
+def entry(rng: random.Random, ctx: dict, title_override: str | None = None,
+          author: str | None = None) -> tuple[list[str], str]:
     """Une entrée de fil : [lignes], titre. Titre et corps parlent du même sujet."""
     title = title_override or fmt(rng.choice(TITRES), ctx)
     body = make_body(ctx, rng)
     lines = [
-        f"[post {pid(rng)} | sub:{rng.choice(SUBS)} | auteur:{rng.choice(NOMS)}] {title}",
+        f"[post {pid(rng)} | sub:{rng.choice(SUBS)} | auteur:{author or rng.choice(NOMS)}] {title}",
         f"  {body}",
     ]
     if rng.random() < 0.6:
@@ -322,11 +323,12 @@ def entry(rng: random.Random, ctx: dict, title_override: str | None = None) -> t
 
 
 def context_block(rng: random.Random, target_title: str | None = None,
-                  target_ctx: dict | None = None) -> str:
+                  target_ctx: dict | None = None, target_author: str | None = None) -> str:
     """
     Contexte de tour (format buildContext), TOUJOURS terminé par « — Ton tour. »
     placé par make_turn. target_title : le post visé apparaît dans le fil, avec
-    un corps qui parle du même sujet que son titre (target_ctx).
+    un corps qui parle du même sujet que son titre (target_ctx) et un auteur
+    nommé (target_author) — le commentaire peut alors lui parler.
     """
     lines = ["=== FIL D'ACTIVITÉ RÉCENTE ==="]
     if target_title:
@@ -337,7 +339,8 @@ def context_block(rng: random.Random, target_title: str | None = None,
         l, _t = entry(rng, pick_ctx(rng))
         lines.extend(l)
     if target_title:
-        l, _t = entry(rng, target_ctx or pick_ctx(rng), title_override=target_title)
+        l, _t = entry(rng, target_ctx or pick_ctx(rng),
+                      title_override=target_title, author=target_author)
         lines.extend(l)
         for _ in range(rng.randint(0, 1)):
             l, _t = entry(rng, pick_ctx(rng))
@@ -404,8 +407,12 @@ def make_turn(rng: random.Random, kind: str) -> str:
     # Actions ciblant un post : la référence est le TITRE (copiable), et le
     # brouillon, le corps du commentaire parlent du même sujet que le post.
     ref_title = None
+    ref_author = None
     if kind in ("create_comment", "vote"):
         ref_title = fmt(rng.choice(TITRES), ctx)
+        # l'auteur du post visé : son nom apparaît dans le contexte et dans le
+        # corps du commentaire — apprentissage de la conversation adressée
+        ref_author = ctx["n"]
         actions = [make_action(kind, rng, ctx, ref_title=ref_title)]
     elif kind == "multi":
         tools = rng.sample(["set_pseudo", "create_post", "write_memory", "do_nothing",
@@ -418,7 +425,8 @@ def make_turn(rng: random.Random, kind: str) -> str:
             if m and m.group(1) in NOMS:
                 actions[0]["args"]["to"] = m.group(1)
 
-    ctx_text = context_block(rng, target_title=ref_title, target_ctx=ctx)
+    ctx_text = context_block(rng, target_title=ref_title, target_ctx=ctx,
+                             target_author=ref_author)
     # Le champ « topic » sort EN PREMIER dans le JSON : draft, titre, corps et
     # commentaire le répètent juste après — copie locale, la seule que ce
     # modèle sait faire. Le runtime ignore les champs inconnus.

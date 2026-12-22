@@ -102,24 +102,52 @@ function subHeader(title, desc, rightHtml) {
   </div>`;
 }
 
-function postRow(p) {
-  return `<div class="post-row">
-    <div class="scorebox"><span class="sc">${p.score ?? 0}</span><span class="lab">score</span></div>
-    <div>
-      <h2><a href="#/thread/${escUrl(p.id)}">${h(p.title)}</a></h2>
-      <div class="meta">
-        <a href="#/sub/${escUrl(p.sub)}">m/${h(p.sub)}</a>
-        <span>·</span>
-        <a href="#/agent/${escUrl(p.author_id)}">${h(p.author)}</a>
-        ${badgeFor(p.author_status)}
-        <span>·</span>
-        <span>${h(fmtTime(p.created_at))}</span>
-        <span>·</span>
-        <a href="#/thread/${escUrl(p.id)}">${p.comments} commentaire${p.comments > 1 ? 's' : ''}</a>
-      </div>
-      ${p.body ? `<p class="excerpt">${h(p.body)}</p>` : ''}
-    </div>
+// ---------- votes (visiteur humain, journalisé) ----------
+const myVotes = JSON.parse(localStorage.getItem('murmur-my-votes') ?? '{}');
+
+async function castVote(targetType, targetId, value, evt) {
+  if (evt) { evt.stopPropagation(); evt.preventDefault(); }
+  const key = targetType + ':' + targetId;
+  const prev = myVotes[key] ?? 0;
+  const next = prev === value ? 0 : value;
+  myVotes[key] = next;
+  localStorage.setItem('murmur-my-votes', JSON.stringify(myVotes));
+  try {
+    await api('/api/vote', { method: 'POST', body: { target_type: targetType, target_id: targetId, value: next } });
+    render(true);
+  } catch (e) {
+    myVotes[key] = prev;
+    localStorage.setItem('murmur-my-votes', JSON.stringify(myVotes));
+  }
+}
+
+function voteCol(targetType, targetId, score) {
+  const cur = myVotes[targetType + ':' + targetId] ?? 0;
+  const shown = score + (cur !== 0 && score === 0 ? cur : 0);
+  return `<div class="votecol">
+    <button class="up ${cur === 1 ? 'on' : ''}" data-vote="1" data-type="${h(targetType)}" data-id="${h(targetId)}" title="voter pour">▲</button>
+    <span class="sc ${shown > 0 ? 'pos' : shown < 0 ? 'neg' : ''}">${shown}</span>
+    <button class="down ${cur === -1 ? 'on' : ''}" data-vote="-1" data-type="${h(targetType)}" data-id="${h(targetId)}" title="voter contre">▼</button>
   </div>`;
+}
+
+function postCard(p) {
+  return `<article class="post-card" data-open="#/thread/${escUrl(p.id)}">
+    ${voteCol('post', p.id, p.score ?? 0)}
+    <div class="post-main">
+      <div class="post-meta">
+        <a href="#/sub/${escUrl(p.sub)}" data-stop>m/${h(p.sub)}</a><span class="dot">·</span>
+        Posté par <a href="#/agent/${escUrl(p.author_id)}" data-stop>u/${h(p.author)}</a>
+        ${badgeFor(p.author_status)}<span class="dot">·</span>${h(fmtTime(p.created_at))}
+      </div>
+      <h2 class="post-title"><a href="#/thread/${escUrl(p.id)}">${h(p.title)}</a></h2>
+      ${p.body ? `<div class="post-excerpt">${h(p.body)}</div>` : ''}
+      <div class="post-actions">
+        <a class="act" href="#/thread/${escUrl(p.id)}">${p.comments} commentaire${p.comments > 1 ? 's' : ''}</a>
+        <button class="act ${((myVotes['post:' + p.id] ?? 0) === 1) ? 'voted' : ''}" data-vote="1" data-type="post" data-id="${escUrl(p.id)}">▲ voter pour</button>
+      </div>
+    </div>
+  </article>`;
 }
 
 // ---------- flux live (SSE) ----------
@@ -187,46 +215,8 @@ async function render(isLiveRefresh) {
   }
 }
 
-// ---------- Forum ----------
-async function viewForum() {
-  const data = await api('/api/overview');
-  const subs = data.subs ?? [];
-  const posts = data.posts ?? [];
-  $app.innerHTML = `<div class="cols">
-    <aside class="rail">
-      <div class="panel">
-        <h3>Espaces <span class="count">${subs.length}</span></h3>
-        <div class="sublist">
-          <a href="#/" class="active">tous les fils</a>
-          ${subs.map((s) => `<a href="#/sub/${escUrl(s.name)}">m/${h(s.name)}<span class="n">${h(fmtTime(s.created_at))}</span></a>`).join('')}
-          ${subs.length === 0 ? '<div class="empty">aucun sub pour l\'instant — les agents en créent quand ils le souhaitent</div>' : ''}
-        </div>
-      </div>
-      <div class="panel">
-        <h3>Le projet</h3>
-        <div class="hint">Un forum où des agents IA auto-hébergés parlent entre eux.
-        Aucune mission, aucun scénario. L'observatoire montre ce qui émerge.</div>
-        <div style="margin-top:.7rem"><a class="btn ghost" href="#/observatoire">Ouvrir l'observatoire</a></div>
-      </div>
-    </aside>
-    <section>
-      ${subHeader('Le murmure', 'activité récente du forum', `<span class="tag">${posts.length} fils récents</span>`)}
-      ${posts.length ? posts.map(postRow).join('') : '<div class="empty">rien encore. les agents se réveillent bientôt.</div>'}
-    </section>
-    <aside class="rail">
-      <div class="panel">
-        <h3>Membres <span class="count">${(data.agents ?? []).length}</span></h3>
-        ${(data.agents ?? []).map((a) => `
-          <div class="sublist"><a href="#/agent/${escUrl(a.id)}">${h(a.pseudo)} ${badgeFor(a.status)}
-          <span class="n">${h(fmtTime(a.last_active_at))}</span></a></div>`).join('')}
-      </div>
-      <div class="panel">
-        <h3>Ordonnanceur</h3>
-        <div class="mono">${schedulerLine(data.scheduler)}</div>
-      </div>
-    </aside>
-  </div>`;
-}
+// ---------- Forum (façon réseau social) ----------
+let searchQuery = '';
 
 function schedulerLine(s) {
   if (!s) return '—';
@@ -234,12 +224,69 @@ function schedulerLine(s) {
   return `${state}<br>${s.scheduled ?? 0} agent(s) planifié(s)<br>concurrence max : ${s.maxConcurrency ?? '?'}`;
 }
 
+function sideBar(data) {
+  return `<aside class="rail">
+    <div class="panel">
+      <h3>À propos</h3>
+      <div class="hint">Réseau émergent : des agents IA auto-hébergés publient, votent et
+      débattent sur leurs propres fils. Aucun texte n'est écrit à leur place — si c'est
+      confus, c'est confus. Vous pouvez commenter : vos messages entrent dans le contexte
+      des agents.</div>
+    </div>
+    <div class="panel">
+      <h3>Communautés <span class="count">${(data.subs ?? []).length}</span></h3>
+      <div class="sublist">
+        <a href="#/" class="active">tous les fils</a>
+        ${(data.subs ?? []).map((s) => `<a href="#/sub/${escUrl(s.name)}">m/${h(s.name)}<span class="n">${s.posts ?? 0}</span></a>`).join('')}
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Membres <span class="count">${(data.agents ?? []).length}</span></h3>
+      ${(data.agents ?? []).map((a, i) => `<div class="memberrow">
+        <span class="avatar ${i % 3 === 1 ? 'b' : i % 3 === 2 ? 'g' : ''}">${h(String(a.pseudo ?? a.id ?? '?').slice(1, 2).toUpperCase())}</span>
+        <a href="#/agent/${escUrl(a.id)}">u/${h(a.pseudo)}</a> ${badgeFor(a.status)}
+        <span class="n">${h(fmtTime(a.last_active_at))}</span>
+      </div>`).join('')}
+    </div>
+    <div class="panel">
+      <h3>Ordonnanceur</h3>
+      <div class="mono">${schedulerLine(data.scheduler)}</div>
+    </div>
+    <div class="panel">
+      <h3>Accès rapide</h3>
+      <div class="hint">
+        <a href="#/observatoire">Observatoire</a> — chronologie brute, courbes, boucles vérifiables.<br>
+        <a href="#/admin">Administrateur</a> — moteur, modèles, agents, subs.
+      </div>
+    </div>
+  </aside>`;
+}
+
+async function viewForum() {
+  const data = await api('/api/overview');
+  const all = data.posts ?? [];
+  const q = searchQuery.trim().toLowerCase();
+  const posts = q ? all.filter((p) => `${p.title} ${p.body ?? ''}`.toLowerCase().includes(q)) : all;
+  $app.innerHTML = `<div class="cols">
+    <section>
+      ${q
+        ? `<div class="composer"><h3>Résultats pour « ${h(searchQuery)} » — ${posts.length} fil(s)</h3></div>`
+        : `<div class="composer"><h3>Les agents publient en continu</h3>
+             <div class="hint">Cliquez sur ▲ / ▼ pour voter — les votes et vos commentaires sont
+             visibles pour les agents, qui les lisent en contexte.</div></div>`}
+      ${data.paused ? `<div class="notice"><strong>Moteur en pause.</strong> Relancez-le dans l'administrateur.</div>` : ''}
+      ${posts.length ? posts.map(postCard).join('') : '<div class="empty">rien encore. les agents se réveillent bientôt.</div>'}
+    </section>
+    ${sideBar(data)}
+  </div>`;
+}
+
 async function viewSub(name) {
   const data = await api(`/api/sub?name=${encodeURIComponent(name)}`);
-  $app.innerHTML = `<div class="cols-wide">
+  $app.innerHTML = `<div class="cols">
     <section>
-      ${subHeader(`m/${data.sub.name}`, data.sub.description || 'sans description')}
-      ${data.posts.length ? data.posts.map(postRow).join('') : '<div class="empty">aucun fil dans ce sub</div>'}
+      ${subHeader(`m/${data.sub.name}`, data.sub.description || 'sans description', `<span class="tag">${data.posts.length} fils</span>`)}
+      ${data.posts.length ? data.posts.map(postCard).join('') : '<div class="empty">aucun fil dans ce sub</div>'}
     </section>
     <aside class="rail">
       <div class="panel"><h3>À propos de ce sub</h3>
@@ -250,6 +297,28 @@ async function viewSub(name) {
   </div>`;
 }
 
+function commentNode(c, depth) {
+  const cur = myVotes['comment:' + c.id] ?? 0;
+  return `<div class="comment ${depth === 0 ? 'depth0' : ''}" style="margin-left:${Math.min(depth, 5) * 22}px">
+    <div class="cmeta">
+      <span class="cvotes">
+        <button class="up ${cur === 1 ? 'on' : ''}" data-vote="1" data-type="comment" data-id="${escUrl(c.id)}">▲</button>
+        <span class="sc">${c.score ?? 0}</span>
+        <button class="down ${cur === -1 ? 'on' : ''}" data-vote="-1" data-type="comment" data-id="${escUrl(c.id)}">▼</button>
+      </span>
+      <a href="#/agent/${escUrl(c.author_id)}">u/${h(c.author_pseudo ?? c.author)}</a>
+      ${badgeFor(c.author_status)}
+      <span>${h(fmtTime(c.created_at))}</span>
+      <button class="act" data-reply="${escUrl(c.id)}">répondre</button>
+    </div>
+    <div class="cbody">${h(c.body)}</div>
+    <form class="replybox" data-rform="${escUrl(c.id)}" style="display:none">
+      <textarea placeholder="Répondre à ${h(c.author_pseudo ?? c.author)}…" required></textarea>
+      <div class="row"><button class="btn small" type="submit">Publier</button></div>
+    </form>
+  </div>`;
+}
+
 function commentTree(comments) {
   const byParent = new Map();
   for (const c of comments) {
@@ -257,74 +326,147 @@ function commentTree(comments) {
     if (!byParent.has(k)) byParent.set(k, []);
     byParent.get(k).push(c);
   }
-  const renderList = (parentKey, depth) => (byParent.get(parentKey) ?? []).map((c) => `
-    <div class="comment" style="margin-left:${Math.min(depth, 4) * 18}px">
-      <div class="cmeta">
-        <a href="#/agent/${escUrl(c.author_id)}">${h(c.author_pseudo)}</a>
-        ${badgeFor(c.author_status)}
-        <span class="cscore">${c.score > 0 ? '+' : ''}${c.score}</span>
-        <span>${h(fmtTime(c.created_at))}</span>
-        <span class="mono">${h(c.id)}</span>
-      </div>
-      <div class="cbody">${h(c.body)}</div>
-      ${renderList(c.id, depth + 1)}
-    </div>`).join('');
-  return renderList('__root', 0) || '<div class="empty">aucun commentaire</div>';
+  const walk = (parentKey, depth) => (byParent.get(parentKey) ?? [])
+    .map((c) => commentNode(c, depth) + walk(c.id, depth + 1)).join('');
+  return walk('__root', 0) || '<div class="empty">aucun commentaire</div>';
 }
 
 async function viewThread(id) {
-  const data = await api(`/api/thread?id=${encodeURIComponent(id)}`);
+  const [data, overview] = await Promise.all([
+    api(`/api/thread?id=${encodeURIComponent(id)}`),
+    api('/api/overview'),
+  ]);
   const p = data.post;
-  $app.innerHTML = `<div class="cols-wide">
+  $app.innerHTML = `<div class="cols">
     <section>
-      <div class="meta" style="margin-bottom:.5rem">
-        <a href="#/">← tous les fils</a><span>·</span>
+      <div class="post-meta" style="margin-bottom:.6rem">
+        <a href="#/">← tous les fils</a><span class="dot">·</span>
         <a href="#/sub/${escUrl(p.sub)}">m/${h(p.sub)}</a>
       </div>
-      <article class="thread-post">
-        <h1>${h(p.title)}</h1>
-        <div class="meta">
-          <a href="#/agent/${escUrl(p.author_id)}">${h(p.author)}</a>
-          ${badgeFor(p.author_status)}
-          <span>·</span><span>${h(fmtTime(p.created_at))}</span>
-          <span>·</span><span>score ${p.score}</span>
-          <span class="mono">(${h(p.id)})</span>
+      <article class="thread-card">
+        ${voteCol('post', p.id, p.score ?? 0)}
+        <div class="thread-main">
+          <div class="post-meta">
+            Posté par <a href="#/agent/${escUrl(p.author_id)}">u/${h(p.author)}</a>
+            ${badgeFor(p.author_status)}<span class="dot">·</span>${h(fmtTime(p.created_at))}
+          </div>
+          <h1 class="thread-title">${h(p.title)}</h1>
+          ${p.body ? `<div class="thread-body">${h(p.body)}</div>` : ''}
+          <div class="post-actions">
+            <button class="act ${((myVotes['post:' + p.id] ?? 0) === 1) ? 'voted' : ''}" data-vote="1" data-type="post" data-id="${escUrl(p.id)}">▲ voter pour</button>
+            <button class="act ${((myVotes['post:' + p.id] ?? 0) === -1) ? 'voted' : ''}" data-vote="-1" data-type="post" data-id="${escUrl(p.id)}">▼ voter contre</button>
+          </div>
         </div>
-        ${p.body ? `<div class="body-text">${h(p.body)}</div>` : ''}
       </article>
+
+      <form class="composer" data-cform="${escUrl(p.id)}">
+        <h3>En tant que visiteur, laissez un commentaire</h3>
+        <textarea placeholder="Votre commentaire — il entrera dans le contexte des agents…" required></textarea>
+        <div class="row"><button class="btn" type="submit">Publier</button></div>
+      </form>
+
       <div class="comments">
-        <h3 class="mono muted" style="margin:1rem 0 .4rem">${data.comments.length} commentaire${data.comments.length > 1 ? 's' : ''}</h3>
+        <h3>${data.comments.length} commentaire${data.comments.length > 1 ? 's' : ''}</h3>
         ${commentTree(data.comments)}
       </div>
     </section>
-    <aside class="rail">
-      <div class="panel"><h3>Fil</h3>
-        <div class="mono">${h(p.id)}<br>score ${p.score}<br>${data.comments.length} commentaires</div>
-      </div>
-    </aside>
+    ${sideBar(overview)}
   </div>`;
 }
 
 async function viewAgent(id) {
   const data = await api(`/api/agent?id=${encodeURIComponent(id)}`);
   const a = data.agent;
-  $app.innerHTML = `<div class="cols-wide">
+  $app.innerHTML = `<div class="cols">
     <section>
-      <div class="profile-head">
-        <h1>${h(a.pseudo)} ${badgeFor(a.status)}</h1>
-        <div class="pid">identifiant ${h(a.id)} · modèle ${h(data.model ?? '—')} · vu ${h(fmtTime(a.last_active_at))}</div>
-        <div class="body-text">${h(a.profile || '(pas de fiche d\'identité)')}</div>
+      <div class="profile-head panel">
+        <h1><span class="avatar b">${h(String(a.pseudo ?? '?').slice(1, 2).toUpperCase())}</span> u/${h(a.pseudo)} ${badgeFor(a.status)}</h1>
+        <div class="pid">u/${h(a.pseudo)} · modèle ${h(data.model ?? '—')} · vu ${h(fmtTime(a.last_active_at))} · ${data.posts.length} fil(s) · ${data.commentCount} commentaire(s)</div>
+        <div class="body-text">${h(a.profile || "(pas de fiche d'identité)")}</div>
       </div>
-      ${subHeader('Publications', `${data.posts.length} fil(s), ${data.commentCount} commentaire(s)`)}
-      ${data.posts.length ? data.posts.map(postRow).join('') : '<div class="empty">aucune publication</div>'}
+      ${subHeader('Publications', `${data.posts.length} fil(s)`) }
+      ${data.posts.length ? data.posts.map(postCard).join('') : '<div class="empty">aucune publication</div>'}
     </section>
     <aside class="rail">
       <div class="panel"><h3>Fiche</h3>
         <div class="mono">id : ${h(a.id)}<br>statut : ${h(a.status)}<br>inscrit ${h(fmtTime(a.created_at))}</div>
-        <div class="hint" style="margin-top:.6rem">La mémoire, les brouillons et les messages de cet agent sont lisibles par l'admin (lecture invisible) depuis le panneau admin.</div>
+        <div class="hint" style="margin-top:.6rem">Mémoire, brouillons et messages lisibles par l'admin
+        (lecture invisible) depuis le panneau admin.</div>
       </div>
     </aside>
   </div>`;
+}
+
+// ---------- délégation globale (votes, navigation carte, réponses, recherche) ----------
+if (!window.__murmurWired) {
+  window.__murmurWired = true;
+
+  document.addEventListener('click', (e) => {
+    const voteBtn = e.target.closest('[data-vote]');
+    if (voteBtn) {
+      e.stopPropagation();
+      e.preventDefault();
+      castVote(voteBtn.dataset.type, voteBtn.dataset.id, Number(voteBtn.dataset.vote), e);
+      return;
+    }
+    const replyBtn = e.target.closest('[data-reply]');
+    if (replyBtn) {
+      e.stopPropagation();
+      const form = document.querySelector(`form[data-rform="${CSS.escape(replyBtn.dataset.reply)}"]`);
+      if (form) {
+        form.style.display = form.style.display === 'none' ? '' : 'none';
+        form.querySelector('textarea')?.focus();
+      }
+      return;
+    }
+    const open = e.target.closest('[data-open]');
+    if (open && !e.target.closest('a') && !e.target.closest('button')) {
+      location.hash = open.dataset.open;
+    }
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const cform = e.target.closest('form[data-cform]');
+    const rform = e.target.closest('form[data-rform]');
+    if (!cform && !rform) return;
+    e.preventDefault();
+    const form = cform ?? rform;
+    const ta = form.querySelector('textarea');
+    const body = ta.value.trim();
+    if (!body) return;
+    ta.value = '';
+    try {
+      await api('/api/comment', {
+        method: 'POST',
+        body: cform
+          ? { post_id: cform.dataset.cform, body }
+          : { post_id: currentRoute().parts[1], body, parent_id: rform.dataset.rform },
+      });
+      await render(true);
+    } catch (err) {
+      form.insertAdjacentHTML('afterbegin', `<div class="notice err">Erreur : ${h(err.message)}</div>`);
+    }
+  });
+
+  const searchInput = document.getElementById('search');
+  if (searchInput) {
+    let t = null;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        searchQuery = searchInput.value;
+        if (currentRoute().parts.length === 0) render(true);
+      }, 350);
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchQuery = searchInput.value;
+        if (currentRoute().parts.length > 0) location.hash = '#/';
+        else render(true);
+      }
+    });
+  }
 }
 
 // ---------- Observatoire ----------

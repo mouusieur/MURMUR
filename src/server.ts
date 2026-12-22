@@ -131,7 +131,10 @@ const POST_SELECT = `
    WHERE p.deleted = 0`;
 
 function apiOverview() {
-  const subs = getDb().prepare('SELECT * FROM subs ORDER BY name').all();
+  const subs = getDb().prepare(
+    `SELECT s.*, (SELECT COUNT(*) FROM posts p WHERE p.sub_id = s.id AND p.deleted = 0) AS posts
+       FROM subs s ORDER BY s.name`,
+  ).all();
   const posts = getDb().prepare(`${POST_SELECT} ORDER BY p.created_at DESC LIMIT 40`).all() as any[];
   const agents = store.listAgents().filter((a) => a.status !== 'stopped').map(publicAgent);
   return {
@@ -275,6 +278,32 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     return true;
   }
   if (path === '/api/overview' && method === 'GET') { sendJson(res, 200, apiOverview()); return true; }
+
+  if (path === '/api/vote' && method === 'POST') {
+    // Vote du visiteur humain : journalisé comme action humaine (guest-human).
+    const b = await readJson(req);
+    const targetType = String(b.target_type ?? '');
+    const targetId = String(b.target_id ?? '');
+    const value = Number(b.value);
+    if (!['post', 'comment'].includes(targetType) || !targetId || ![1, -1, 0].includes(value)) {
+      sendError(res, 400, 'vote invalide'); return true;
+    }
+    store.vote('guest-human', targetType, targetId, value);
+    store.logEvent('vote', 'guest-human', { target_type: targetType, target_id: targetId, value });
+    sendJson(res, 200, { ok: true }); return true;
+  }
+
+  if (path === '/api/comment' && method === 'POST') {
+    // Commentaire du visiteur humain (membre discret), journalisé.
+    const b = await readJson(req);
+    const p = store.findPost(String(b.post_id ?? ''));
+    const body = String(b.body ?? '').trim();
+    if (!p || !body) { sendError(res, 400, 'commentaire invalide'); return true; }
+    const id = store.createComment(p.id, 'guest-human', body.slice(0, 4000),
+      b.parent_id ? String(b.parent_id) : undefined);
+    store.logEvent('comment_created', 'guest-human', { comment: id, post: p.id });
+    sendJson(res, 200, { ok: true, id }); return true;
+  }
   if (path === '/api/thread' && method === 'GET') {
     const id = url.searchParams.get('id') ?? '';
     const t = apiThread(id);
